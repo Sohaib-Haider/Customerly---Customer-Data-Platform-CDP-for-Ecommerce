@@ -12,6 +12,7 @@ from . import services
 from .jobs import run_jobs
 from .storage import storage
 from .activity import operation
+from .limits import upload_limits
 
 
 class IngestionView(ProcessingAPIView):
@@ -36,7 +37,7 @@ class IngestionView(ProcessingAPIView):
 class SourcesView(IngestionView):
     def get(self, request):
         return Response({"sources": list(Source.objects.filter(store_id=request.user.store_id).order_by("namespace").values(
-            "id", "namespace", "name", "currency", "analytics_profile"))})
+            "id", "namespace", "name", "currency", "analytics_profile")), 'upload_limits': upload_limits()})
 
     def post(self, request):
         data = self.validated(SourceSerializer, request.data)
@@ -102,6 +103,17 @@ class MapView(IngestionView):
 class ReviewView(IngestionView):
     def post(self, request, batch_id):
         batch = services.review_batch(request.user, batch_id, **self.validated(ReviewSerializer, request.data))
+        return Response(services.batch_detail(batch))
+
+
+class RetryMappingView(IngestionView):
+    def post(self, request, batch_id):
+        from .serializers import RetryMappingSerializer
+        from .remapping import retry_mapping
+        data = self.validated(RetryMappingSerializer, request.data)
+        with operation(request.user, batch_id, data['revision'], 'mapping'):
+            batch = retry_mapping(request.user, batch_id, **data)
+        batch.refresh_from_db()
         return Response(services.batch_detail(batch))
 
 

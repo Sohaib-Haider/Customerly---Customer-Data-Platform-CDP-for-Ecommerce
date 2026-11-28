@@ -1,4 +1,5 @@
 from django.urls import path
+from .views import RetryMappingView
 from .views import (SourcesView, BatchesView, BatchView, MapView, ReviewView,
                     ValidateView, ProcessView, RetrySegmentsView, DownloadView, JobsView, EventsView)
 
@@ -10,6 +11,7 @@ urlpatterns = [
     path("batches/<uuid:batch_id>/jobs/", JobsView.as_view(), name="jobs"),
     path("batches/<uuid:batch_id>/events/", EventsView.as_view(), name="events"),
     path("batches/<uuid:batch_id>/map/", MapView.as_view(), name="map"),
+    path("batches/<uuid:batch_id>/remap/", RetryMappingView.as_view(), name="remap"),
     path("batches/<uuid:batch_id>/review/", ReviewView.as_view(), name="review"),
     path("batches/<uuid:batch_id>/validate/", ValidateView.as_view(), name="validate"),
     path("batches/<uuid:batch_id>/process/", ProcessView.as_view(), name="process"),

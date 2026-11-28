@@ -19,6 +19,7 @@ from .compiler import compile_batch, save_records, selection, NATURAL, fetch
 from .models import Batch, UploadFile, Source, ReviewVersion, SegmentJob
 from .storage import storage
 from .activity import emit, file_progress
+from .limits import MAX_BATCH_BYTES, MAX_BATCH_FILES
 
 
 class Conflict(APIException):
@@ -57,6 +58,10 @@ def canonical_upload(file, batch, status):
 
 
 def create_batch(principal, source_id, request_key, files):
+    if not 1 <= len(files) <= MAX_BATCH_FILES:
+        raise ValidationError(f'A batch supports 1–{MAX_BATCH_FILES} CSV files.')
+    if sum(upload.size for upload in files) > MAX_BATCH_BYTES:
+        raise InputTooLarge(f'A batch may contain at most {MAX_BATCH_BYTES // (1024 * 1024)} MiB of CSV content.')
     try:
         source = Source.objects.get(id=source_id, store_id=principal.store_id)
     except Source.DoesNotExist:
@@ -66,8 +71,8 @@ def create_batch(principal, source_id, request_key, files):
     for upload in files:
         raw, columns, rows = read_csv_upload(upload)
         total += len(raw)
-        if total > 20 * 1024 * 1024:
-            raise InputTooLarge("A batch may contain at most 20 MiB of CSV content.")
+        if total > MAX_BATCH_BYTES:
+            raise InputTooLarge(f'A batch may contain at most {MAX_BATCH_BYTES // (1024 * 1024)} MiB of CSV content.')
         contents.append((upload.name, raw, hashlib.sha256(raw).hexdigest(), len(rows)))
     hashes = [item[2] for item in contents]
     if len(set(hashes)) != len(hashes):
@@ -111,28 +116,74 @@ def create_batch(principal, source_id, request_key, files):
 
 
 def map_batch(principal, batch_id, revision, use_llm=True):
+    from django.utils import timezone
+    from .compiler import read_file
     with transaction.atomic():
         batch = batch_for(principal, batch_id, lock=True)
         check_revision(batch, revision)
         writable(batch)
-        for file in batch.files.order_by("id"):
-            from .compiler import read_file
-            read_file(file)  # checksum validation before mapper touches content
-            with tempfile.TemporaryDirectory(prefix="customerly-ingestion-") as directory:
-                path = Path(directory) / "upload.csv"
-                with storage().open(file.storage_name, "rb") as handle:
+        token = batch.active_operation_id
+        resume = batch.status in {'mapping', 'mapping_failed'}
+        batch.status, batch.report = 'mapping', {}
+        if not resume:
+            batch.review = {}
+            batch.files.update(status='uploaded')
+        batch.save()
+        file_ids = list(batch.files.order_by('id').values_list('id', flat=True))
+    for file_id in file_ids:
+        with transaction.atomic():
+            batch = batch_for(principal, batch_id, lock=True)
+            if batch.active_operation_id != token:
+                raise Conflict('A newer mapping operation owns this batch.')
+            file = batch.files.get(id=file_id)
+            if resume and file.status == 'mapped':
+                continue
+            file.status = 'mapping'
+            file.save(update_fields=['status'])
+            emit(batch, 'mapping', 'mapping.file_started', f'Mapping {file.original_name}.',
+                 metadata={'file_id': str(file.id), 'file_name': file.original_name})
+        try:
+            read_file(file)
+            with tempfile.TemporaryDirectory(prefix='customerly-ingestion-') as directory:
+                path = Path(directory) / 'upload.csv'
+                with storage().open(file.storage_name, 'rb') as handle:
                     path.write_bytes(handle.read())
                 result = map_csv(path, use_llm=use_llm)
             result.source_file = file.original_name
-            file.document, file.approved_document, file.status = result.to_dict(), {}, "mapped"
-            file.save(update_fields=["document", "approved_document", "status"])
-            canonical_upload(file, batch, "mapped")
-            emit(batch, "mapping", "mapping.file_completed", "File fields mapped; approval is required.",
-                 metadata={"file_id": str(file.id), "summary": result.summary(), "llm_used": bool(result.llm_info.get("used"))})
-        batch.review, batch.report = {}, {}
-        batch.status, batch.revision = "mapped", batch.revision + 1
+        except Exception as exc:
+            with transaction.atomic():
+                batch = batch_for(principal, batch_id, lock=True)
+                if batch.active_operation_id != token:
+                    raise Conflict('A newer mapping operation owns this batch.')
+                file.status = 'mapping_failed'
+                file.save(update_fields=['status'])
+                emit(batch, 'mapping', 'mapping.file_failed', f'Mapping failed for {file.original_name}; other files will continue.',
+                     level='error', metadata={'file_id': str(file.id), 'error_type': type(exc).__name__})
+            continue
+        with transaction.atomic():
+            batch = batch_for(principal, batch_id, lock=True)
+            if batch.active_operation_id != token:
+                raise Conflict('A newer mapping operation owns this batch.')
+            file.document, file.approved_document, file.status = result.to_dict(), {}, 'mapped'
+            file.save(update_fields=['document', 'approved_document', 'status'])
+            canonical_upload(file, batch, 'mapped')
+            ai_error = bool(result.llm_info.get('error')) and use_llm
+            emit(batch, 'mapping', 'mapping.file_completed',
+                 f'{file.original_name}: mapping saved; AI suggestions need attention.' if ai_error else
+                 f'{file.original_name}: mapping saved; approval is required.',
+                 level='warning' if ai_error else 'success',
+                 metadata={'file_id': str(file.id), 'file_name': file.original_name,
+                           'summary': result.summary(), 'llm_used': bool(result.llm_info.get('used'))})
+            batch.operation_started_at = timezone.now()
+            batch.save(update_fields=['operation_started_at', 'updated_at'])
+    with transaction.atomic():
+        batch = batch_for(principal, batch_id, lock=True)
+        if batch.active_operation_id != token:
+            raise Conflict('A newer mapping operation owns this batch.')
+        batch.status = 'mapping_failed' if batch.files.filter(status='mapping_failed').exists() else 'mapped'
+        batch.revision += 1
         batch.save()
-        return batch
+    return batch
 
 
 def review_batch(principal, batch_id, revision, files, segment_options):

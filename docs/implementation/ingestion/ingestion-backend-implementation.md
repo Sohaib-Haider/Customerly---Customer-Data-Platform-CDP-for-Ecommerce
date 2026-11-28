@@ -180,7 +180,7 @@ media route and must not be exposed by a web server. POSIX permission settings
 request owner-only files/directories; Windows deployments should protect the
 root using their filesystem ACLs.
 
-Each batch supports 1–10 CSV files, at most 5 MiB per file, 20 MiB total,
+Each batch supports 1–50 CSV files, at most 5 MiB per file, 100 MiB total,
 10,000 data rows per file and 200 columns per file. CSV must be UTF-8,
 comma-separated, rectangular and have unique nonblank headers. Identical file
 content cannot be included twice in one batch. The adapter rejects invalid
@@ -937,3 +937,44 @@ additional analytics aggregation or frontend code was added for this extension.
 - [Canonical schema](../../notes/schema-notes/final-schema.md)
 - [Canonical SQL](../../../backend/schema.sql)
 - [Transformation preservation contract](../../notes/data_transformation_notes/transformation-contract.md)
+
+
+## Expanded CSV batch capacity — 28 November 2026
+
+The file count increased from 10 to 50, and combined CSV content from 20 MiB to 100 MiB. Per-file limits remain 5 MiB, 10,000 data rows and 200 columns. Related files still belong to a single registered source per batch; this is not unlimited store-wide ingestion or automatic identity resolution.
+
+`apps/ingestion/limits.py` defines the batch limits. GET `/api/ingestion/sources/` now includes `upload_limits` alongside the existing sources list. The upload page reads those server limits, with matching defaults for compatibility. The create-batch serializer and service both enforce the file count. Total declared size is checked before parsing any CSV, with a defensive actual-byte check during parsing. Duplicate content rejection, private storage, mandatory review/preprocessing and transactional saving remain in place.
+
+Prediction worker count is independent of the number of uploaded CSVs. Existing workers process prediction work; increasing their count does not parallelize upload parsing, mapping, or preprocessing. No worker concurrency change or schema migration was introduced for this limit increase. Larger allowed batches can take longer to map/validate/save; this change does not move those stages into a new background queue. Deployment proxies must allow the intended request size plus multipart overhead.
+
+Validation covers a 50-file upload through mapping, approval, validation and saving, rejection of 51 files, advertised server limits and early rejection of oversized total content.
+
+## Scoped AI mapping retries — 28 November 2026
+
+POST /api/ingestion/batches/{batch_id}/remap/ accepts the current revision and a nonempty files list, each with file_id and selected uploaded column names. It uses the same store-user authentication, private checksum validation, writable-state checks and durable mapping-operation lease as the normal mapper. Unknown files/columns, duplicate file selections, stale revisions and already-saved batches are rejected.
+
+The mapper's optional retry_columns argument sends only selected fields to Gemini while retaining full-file type/kind context. Explicit retries can ask Gemini about a previously exact/alias suggestion too. The default initial mapping behavior is unchanged. Retry output remains subject to the existing schema target gate and mapping validation; it cannot add schema attributes.
+
+The service merges only selected suggestions into existing documents, preserves saved review settings/approved fields, and retains a usable previous target when AI retry fails. It records per-file retry events and AI errors. A successful retry increments the revision, clears the prior validation report, and returns to mapped state so approval/validation are required again; it never saves business records. No schema migration is needed.
+
+Frontend controls exist per field, per file, and for all files. They target only pending fields that have not been manually edited. Approved and ignored fields, unsaved manual edits, relationships, calculations, occurrence IDs and segment options remain in the mounted review form. These local unsaved decisions are not newly persisted merely by retrying AI; the normal approval submit remains necessary. API failures leave the local review intact, and actual scrubbed AI errors are shown on their files. Tests cover scoped model calls, protected decisions, unchanged files, invalid selections, fallback preservation, and all three frontend scopes.
+
+## Incremental file-by-file mapping — 28 November 2026
+
+Initial mapping and scoped AI retry now commit one file at a time. Initial mapping sets the batch to mapping, commits a mapping.file_started event and the file's mapping status, performs local profiling/Gemini calls outside a database transaction, then commits that file's document and mapping.file_completed event. The next file does not begin until this commit. Polling therefore sees the current file and completed documents immediately instead of waiting for one transaction covering the whole batch.
+
+Normal AI failures remain reviewable documents with exact/alias fallback and a visible AI error. An unexpected file-level mapping failure marks that file mapping_failed, emits a safe error event, and continues other files. The final batch becomes mapping_failed if any file failed, otherwise mapped; the revision advances once when the attempt finishes. Retry remaining files resumes a failed/interrupted initial mapping and skips completed mapped files. Source business data is not saved by mapping.
+
+Scoped AI retries also release the database lock before external inference and commit each file separately. Existing mappings/review decisions remain protected. Validation is invalidated when the retry starts, and the batch revision advances once for that attempt. If a file retry unexpectedly fails, its previous document is retained with a safe error message, and the remaining selected files continue.
+
+Operation tokens are checked before each write so an expired/stale request cannot overwrite a newer mapping owner. A completed file updates the operation heartbeat. There is no transaction around all files and no database lock held during Gemini requests. Existing operation leases still apply after process interruption. Initial mapping can be resumed after the operation is released/expired; completed file results remain available.
+
+This change is incremental publication within the existing mapping HTTP operation, not a new durable background mapping queue or a browser-independent mapping worker. It does not change the Gemini model, account billing, quota, or retry settings. HTTP/server interruption can still require resuming mapping; earlier committed files are preserved. Prediction workers remain separate and are not used for mapping.
+
+The frontend shows per-file Waiting, Mapping, Done, Failed, or Finished with AI needing attention. Completed field tables appear while remaining files are pending. Approval stays disabled until initial mapping completes successfully. For partial failures, Retry remaining files is offered after the active operation clears. Review state merges new polling documents without discarding manually edited, approved or ignored fields. Tests inspect the live API/events during the next file's mapper call and verify prior-file commits, continuation after a failed file, and resume without rerunning completed files.
+
+### Sequential one-column Gemini requests
+
+At the user's request, MAX_COLUMNS_PER_PROMPT is now 1. Each mapping run finishes a file before starting the next, and waits synchronously for each selected column's Gemini response before sending another. Existing exact/alias matches still avoid initial AI calls; explicit AI retries can request a selected matched field. Prompts retain schema and safe file metadata, not source row values. A process-local request lock also prevents overlapping SDK calls from different threads in one Django process; this is not a distributed project-wide quota scheduler.
+
+One-column requests use more API calls than grouped columns. They do not remove RPM, TPM or daily limits, and no model switch or account quota upgrade was made. Three live diagnostic requests on the configured gemini-3.8-flash model (E-mail Address, Mobile No., product_code) each returned HTTP 429 RESOURCE_EXHAUSTED. Diagnostic SDK retries were disabled for those three requests only; application retry configuration remains unchanged.

@@ -83,8 +83,8 @@ the UI can show the backend report.
 
 1. Select an existing source or create one with an actual namespace, data
    profile and currency. Metadata remains subject to backend validation.
-2. Select/drop CSVs. Frontend checks `.csv`, the 10-file limit, 5 MiB per file
-   and 20 MiB batch cap. The backend still validates encoding, structure,
+2. Select/drop CSVs. Frontend checks `.csv`, the 50-file limit, 5 MiB per file
+   and 100 MiB batch cap. The backend still validates encoding, structure,
    headers, row counts and content.
 3. Send repeated `files` multipart fields, `source_id` and a generated
    `request_key`. Preserve the same key after a failed request; changing files
@@ -239,3 +239,18 @@ Audience counts come from real saved memberships. Churn uses the classifier's po
 The profile now hides unavailable or unscored prediction cards, sections with no recorded purchase/activity/message/coupon data, empty audience memberships, missing contact fields, and null/blank recorded attributes and stored features. History tabs are offered only when the summary reports records for that customer. If a selected history tab becomes unavailable after refreshing or switching customers, the view falls back to Overview. A remaining single card spans the available grid width.
 
 This is frontend presentation only: no database values, eligibility rules, API results or prediction outputs change. Genuine numeric zero and boolean false values remain visible when they belong to recorded data, including valid zero-valued model predictions. A zero activity count with no events hides the behavior card instead of suggesting that missing evidence proves no behavior. The frontend production build passed.
+
+
+### Expanded upload selection — 28 November 2026
+
+The upload page accepts up to 50 CSVs and 100 MiB combined, retaining 5 MiB and 10,000 data rows per file. Validation messages and dropzone guidance use upload_limits returned by GET /api/ingestion/sources/, with matching fallback defaults. Prediction workers remain unchanged; file-count limits do not control model-worker concurrency. Duplicate CSV content is still rejected by the backend.
+
+### Retry AI mapping controls — 28 November 2026
+
+The mapping-review page provides Retry AI mapping on each field, Retry AI mapping for this file on each file, and Retry AI mapping for all files above the review. These call the scoped ingestion remap endpoint with the current revision and only pending/unmodified fields. Approved, ignored and manually edited fields are protected; all- or file-level retries skip those fields. Relationships, calculation settings and segment settings remain unchanged in the review form. The form no longer remounts merely because a retry advances the batch revision. Returned targets remain pending until explicitly approved. Busy controls are disabled, activity logs record retries, and scrubbed AI errors are visible instead of a generic fallback notice.
+
+### File-by-file mapping progress — 28 November 2026
+
+Mapping progress now lists every file as waiting, mapping, done, failed, or finished with AI attention required. Backend documents/events commit per file, so polling renders completed file tables while the remaining files continue. Files without a mapping document show a waiting/running placeholder instead of accessing missing metadata. ReviewForm merges arriving documents into its current state and preserves edited/approved/ignored fields. Approval is blocked while initial mapping is active or incomplete; Retry remaining files resumes an interrupted or partially failed initial mapping after the operation lease clears.
+
+The existing mapping HTTP action still performs the work; this is not a new background mapping queue. Results already committed per file survive a later error. Scoped field/file/all-file AI retries also publish file results incrementally. Gemini model and quota settings are unchanged. Free Gemini access is limited by project/model request/token quotas; increasing upload capacity or prediction-worker count does not increase those API limits.

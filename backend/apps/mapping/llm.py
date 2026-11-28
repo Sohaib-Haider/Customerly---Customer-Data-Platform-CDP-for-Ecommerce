@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import json
 import time
+import threading
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -38,6 +39,7 @@ from .schema_catalog import SchemaCatalog
 
 MAX_ATTEMPTS = 3  # 1 try + 2 retries for transient errors
 _RETRY_BACKOFF_SECONDS = (1.5, 3.0)
+_GEMINI_REQUEST_LOCK = threading.Lock()
 
 
 class LLMError(Exception):
@@ -231,9 +233,12 @@ class GeminiColumnClient:
         last_failure: LLMError | None = None
         for attempt in range(MAX_ATTEMPTS):
             try:
-                response = self.client.models.generate_content(
-                    model=self.model, contents=prompt, config=config
-                )
+                # One in-flight Gemini call in this Django process, including
+                # calls made by different mapping requests/threads.
+                with _GEMINI_REQUEST_LOCK:
+                    response = self.client.models.generate_content(
+                        model=self.model, contents=prompt, config=config
+                    )
                 parsed = self._parse(response)
                 return self._to_outcome(parsed, pending)
             except errors.APIError as exc:

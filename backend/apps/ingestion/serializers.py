@@ -2,6 +2,7 @@ import re
 from rest_framework import serializers
 from core.api import StrictSerializer
 from apps.mapping.serializers import TargetSerializer, ReviewSerializer as MappingReview
+from .limits import MAX_BATCH_FILES
 
 PROFILES = ["generic", "retail", "transactions", "churn", "events", "messages", "coupons"]
 
@@ -26,7 +27,7 @@ class SourceSerializer(StrictSerializer):
 class CreateBatchSerializer(StrictSerializer):
     source_id = serializers.UUIDField()
     request_key = serializers.CharField(max_length=100)
-    files = serializers.ListField(child=serializers.FileField(), min_length=1, max_length=10)
+    files = serializers.ListField(child=serializers.FileField(), min_length=1, max_length=MAX_BATCH_FILES)
 
 
 class RevisionSerializer(StrictSerializer):
@@ -35,6 +36,15 @@ class RevisionSerializer(StrictSerializer):
 
 class MapSerializer(RevisionSerializer):
     use_llm = serializers.BooleanField(default=True)
+
+
+class RetryFileSerializer(StrictSerializer):
+    file_id = serializers.UUIDField()
+    columns = serializers.ListField(child=serializers.CharField(max_length=255), min_length=1, max_length=200)
+
+
+class RetryMappingSerializer(RevisionSerializer):
+    files = serializers.ListField(child=RetryFileSerializer(), min_length=1, max_length=MAX_BATCH_FILES)
 
 
 class CalculationSerializer(StrictSerializer):

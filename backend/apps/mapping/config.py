@@ -31,7 +31,7 @@ DEFAULT_MODEL = "gemini-3.8-flash"
 # Mapping behaviour thresholds (kept here so tests and CLI share one source).
 LLM_CONFIDENCE_HIGH = 0.85  # >= this => status "suggested"; below => "needs_review"
 LLM_CONFIDENCE_MIN = 0.50  # below this a suggestion is discarded as "unmapped"
-MAX_COLUMNS_PER_PROMPT = 40  # LLM call chunk size
+MAX_COLUMNS_PER_PROMPT = 1  # One column per synchronous request; retain file/schema context.
 PROFILE_SAMPLE_ROWS = 2000  # rows scanned locally for safe metadata
 ROW_SCAN_CAP = 50_000  # row-count scan cap for very large files
 

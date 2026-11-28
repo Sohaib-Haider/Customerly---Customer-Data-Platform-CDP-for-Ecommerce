@@ -99,6 +99,7 @@ def map_csv(
     llm_client: LLMClient | None = None,
     model: str | None = None,
     kind_override: str | None = None,
+    retry_columns: list[str] | None = None,
 ) -> MappingResult:
     """Map one CSV's columns onto the canonical schema.
 
@@ -107,6 +108,9 @@ def map_csv(
     """
     catalog = catalog or get_catalog()
     profile = profile_csv(csv_path)
+    retry = set(retry_columns) if retry_columns is not None else None
+    if retry is not None and (not retry or retry - set(profile.columns)):
+        raise ValueError('Retry columns must be nonempty uploaded column names.')
     detection = detect_kinds(profile.columns)
 
     if kind_override is not None:
@@ -126,6 +130,14 @@ def map_csv(
         resolved, pending_payload = _resolve_deterministic(
             column, kind, catalog, accepted_kinds=detection.tied_kinds
         )
+        if retry is not None:
+            if column not in retry:
+                if resolved is not None:
+                    mappings.append(resolved)
+                continue
+            if resolved is not None and resolved.target_table and resolved.target_column:
+                pending_payload.candidates.append({'target_table': resolved.target_table, 'target_column': resolved.target_column})
+            resolved = None  # Explicit retry asks Gemini, retaining full-file metadata.
         if resolved is not None:
             mappings.append(resolved)
         else:

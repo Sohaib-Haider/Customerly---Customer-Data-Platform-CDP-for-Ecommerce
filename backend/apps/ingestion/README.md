@@ -35,3 +35,6 @@ Run `purge_ingestion_uploads` for completed files older than 30 days.
 See the [complete implementation and API guide](../../../docs/implementation/ingestion/ingestion-backend-implementation.md)
 for exact requests, schema rules, worker operation, supported layouts,
 limitations, tests, and frontend integration.
+
+
+Upload capacity: up to 50 related CSVs per batch, 100 MiB combined; each file remains limited to 5 MiB, 10,000 rows and 200 columns. GET /api/ingestion/sources/ includes upload_limits for the frontend. Duplicate file content is rejected. Prediction worker settings are independent of upload capacity.

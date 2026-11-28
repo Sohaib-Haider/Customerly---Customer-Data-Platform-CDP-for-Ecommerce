@@ -64,7 +64,7 @@ def finish(batch_id, token, stage, failed=False):
         batch = Batch.objects.select_for_update().get(id=batch_id)
         if batch.active_operation_id != token:
             return
-        failed = failed or (stage == "preprocessing" and batch.status == "validation_failed")
+        failed = failed or (stage == "preprocessing" and batch.status == "validation_failed") or (stage == 'mapping' and batch.status == 'mapping_failed')
         message = ("This operation failed; inspect the validation report or request error." if failed else
                    {"mapping": "Mapping completed. Review the detected fields.",
                     "preprocessing": "Preprocessing and validation completed. Data is ready to save.",
