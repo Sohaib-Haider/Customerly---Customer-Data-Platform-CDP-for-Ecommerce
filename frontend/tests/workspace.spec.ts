@@ -64,7 +64,8 @@ test('upload maps automatically and cannot save without preprocessing', async ({
   await page.getByRole('link', { name: 'Upload data', exact: true }).click();
   await page.getByLabel('Source', { exact: true }).selectOption('s1');
   await page.getByLabel('Choose CSV files').setInputFiles({ name: 'customers.csv', mimeType: 'text/csv', buffer: Buffer.from('email,tenure\none@example.com,12\ntwo@example.com,24') });
-  await page.getByRole('button', { name: 'Upload & detect data' }).click();
+  await page.getByRole('button', { name: 'Upload files' }).click();
+  await page.getByRole('button', { name: 'Start mapping' }).click();
   await expect(page.getByRole('heading', { name: 'customers.csv', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Approve mapped fields' }).click();
   await page.getByRole('button', { name: 'Approve & preprocess' }).click();
@@ -79,7 +80,8 @@ test('failed validation never calls save or shows a success animation', async ({
   await page.getByRole('link', { name: 'Upload data', exact: true }).click();
   await page.getByLabel('Source', { exact: true }).selectOption('s1');
   await page.getByLabel('Choose CSV files').setInputFiles({ name: 'customers.csv', mimeType: 'text/csv', buffer: Buffer.from('email,tenure\none@example.com,12') });
-  await page.getByRole('button', { name: 'Upload & detect data' }).click();
+  await page.getByRole('button', { name: 'Upload files' }).click();
+  await page.getByRole('button', { name: 'Start mapping' }).click();
   await page.getByRole('button', { name: 'Approve mapped fields' }).click();
   await page.getByRole('button', { name: 'Approve & preprocess' }).click();
   await expect(page.getByText('Missing required identifier')).toBeVisible();

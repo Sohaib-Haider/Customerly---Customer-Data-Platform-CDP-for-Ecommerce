@@ -265,7 +265,7 @@ def test_conflicting_customer_records_block_batch(client):
     assert validate(client, body).status_code == 422
 
 
-def test_occurrence_identity_updates_without_duplicate_lines(client):
+def test_occurrence_identity_skips_existing_lines_without_overwriting_amounts(client):
     # First import a full mixed row, then change only the amount under a stable
     # line key. Source-record identities are independent of upload bytes.
     source_id = source(client)
@@ -286,7 +286,7 @@ def test_occurrence_identity_updates_without_duplicate_lines(client):
         assert process(client, body).status_code == 200
     with connection.cursor() as cursor:
         cursor.execute("SELECT count(*),sum(sales_value) FROM order_items")
-        assert cursor.fetchone() == (1, 20)
+        assert cursor.fetchone() == (1, 10)
 
 
 def test_stored_file_checksum_prevents_modified_data(client):
@@ -374,3 +374,57 @@ def test_duplicate_file_and_empty_record_rejection(client):
     body = mapped(client, [("empty.csv", "customer,email\n,\n")], source_id=source_id)
     body = review(client, body, {"empty.csv": [("customer", "customers", "source_customer_id"), ("email", "customers", "email")]})
     assert validate(client, body).status_code == 422
+
+
+def test_fully_skipped_file_does_not_block_selected_files(client):
+    body = mapped(client, [('customers.csv', 'customer,email\n001,a@example.com\n'),
+                           ('unrelated.csv', 'unknown,nonsense\nunused,discard\n')])
+    first = next(file for file in body['files'] if file['name'] == 'customers.csv')
+    skipped = next(file for file in body['files'] if file['name'] == 'unrelated.csv')
+    response = client.post(f"/api/ingestion/batches/{body['id']}/review/", {'revision': body['revision'],
+        'files': [{'file_id': first['id'], 'set_targets': [
+            {'source_column': 'customer', 'target_table': 'customers', 'target_column': 'source_customer_id'},
+            {'source_column': 'email', 'target_table': 'customers', 'target_column': 'email'}]},
+            {'file_id': skipped['id'], 'reject': ['unknown', 'nonsense']}],
+        'segment_options': {'churn': {'enabled': False}}}, format='json')
+    assert response.status_code == 200, response.data
+    validated = client.post(f"/api/ingestion/batches/{body['id']}/validate/",
+                            {'revision': response.data['revision']}, format='json')
+    assert validated.status_code == 200, validated.data
+    assert validated.data['status'] == 'validated'
+    saved = client.post(f"/api/ingestion/batches/{body['id']}/process/",
+                        {'revision': validated.data['revision']}, format='json')
+    assert saved.status_code == 200, saved.data
+    assert saved.data['report']['counts']['customers'] == 1
+    assert any('all columns skipped' in item for item in saved.data['report']['warnings'])
+
+
+def test_new_import_skips_existing_customers_and_keeps_original_values_and_timestamps(client):
+    source_id = source(client)
+    first = customer_review(client, source_id=source_id)
+    assert validate(client, first).status_code == 200
+    assert process(client, first).status_code == 200
+    with connection.cursor() as cursor:
+        cursor.execute('SELECT email,created_at,updated_at FROM customers WHERE source_customer_id=%s', ['shop:001'])
+        before = cursor.fetchone()
+    second = customer_review(client, key='second-import', source_id=source_id,
+        content='customer,email,extra\n001,changed@example.com,ignore\n003,new@example.com,ignore\n')
+    assert validate(client, second).status_code == 200
+    saved = process(client, second)
+    assert saved.status_code == 200, saved.data
+    assert saved.data['report']['counts'] == {'customers': 1}
+    assert saved.data['report']['skipped_existing'] == {'customers': 1}
+    assert saved.data['report']['affected_customers'] == 1
+    with connection.cursor() as cursor:
+        cursor.execute('SELECT email,created_at,updated_at FROM customers WHERE source_customer_id=%s', ['shop:001'])
+        assert cursor.fetchone() == before
+        cursor.execute('SELECT COUNT(*) FROM customers WHERE source_customer_id LIKE %s', ['shop:%'])
+        assert cursor.fetchone()[0] == 3
+    third = customer_review(client, key='third-import', source_id=source_id,
+        content='customer,email,extra\n001,changed-again@example.com,ignore\n')
+    assert validate(client, third).status_code == 200
+    skipped = process(client, third)
+    assert skipped.status_code == 200, skipped.data
+    assert skipped.data['report']['counts'] == {}
+    assert skipped.data['report']['skipped_existing'] == {'customers': 1}
+    assert skipped.data['report']['affected_customers'] == skipped.data['report']['segment_jobs'] == 0

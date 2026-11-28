@@ -73,7 +73,7 @@ class PrepareAudienceView(SegmentAPIView):
         serializer.is_valid(raise_exception=True)
         options = serializer.validated_data
         progress('api.prepare.queued', 'Validated request; enqueueing background jobs without running models in HTTP.', store_id=store_id)
-        return Response({'jobs': enqueue(store_id, options['clv_threshold'])}, status=202)
+        return Response({'jobs': enqueue(store_id, options.get('clv_threshold'))}, status=202)
 
 
 class AudiencePreparationJobsView(SegmentAPIView):

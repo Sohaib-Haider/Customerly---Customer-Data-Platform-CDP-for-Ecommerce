@@ -17,16 +17,30 @@ from .logging import after_commit, logged, progress
 
 @logged('customer_prediction')
 def execute_customer(key, store_id, customer_id, *, observation_date=None, currency=None,
-                     membership_threshold=None, update_memberships=False, persist=True):
-    if update_memberships and (not persist or membership_threshold is None):
-        raise ValueError("Membership updates require persistence and an explicit threshold.")
+                     membership_threshold=None, update_memberships=False, persist=True, defer_memberships=False):
+    if update_memberships and not persist:
+        raise ValueError("Membership updates require persistence.")
     if membership_threshold is not None:
         threshold = Decimal(str(membership_threshold))
         if not threshold.is_finite() or threshold < 0 or (key == "churn" and threshold > 1):
             raise ValueError("The membership threshold is outside the segment's allowed range.")
     if key == "clv":
-        if currency != "GBP":
-            raise ValueError("CLV requires an explicit GBP currency declaration.")
+        if currency is None:
+            from apps.ingestion.source_metadata import metadata as source_metadata
+            person = get_customer(store_id, customer_id)
+            prefix = person.source_customer_id.split(':', 1)[0]
+            declaration = source_metadata(store_id, prefix) if prefix != 'ret' else {'currency': 'GBP'}
+            currency = declaration.get('currency') if declaration else None
+        if observation_date is None:
+            from datetime import date, timedelta
+            from .database import db_uuid
+            with connection.cursor() as cursor:
+                cursor.execute('SELECT MAX(order_date) FROM orders WHERE store_id=%s AND customer_id=%s',
+                               [db_uuid(store_id), db_uuid(customer_id)])
+                last = cursor.fetchone()[0]
+            observation_date = (date.fromisoformat(last) if isinstance(last, str) else last) + timedelta(days=1) if last else date.today()
+        if not currency:
+            raise ValueError("CLV requires an explicit source currency declaration.")
         try:
             observation_date = observation_cutoff(observation_date).date()
         except SegmentError:
@@ -51,7 +65,7 @@ def execute_customer(key, store_id, customer_id, *, observation_date=None, curre
                 progress('database.inputs.loaded', 'Churn inputs read; checking eligibility before model prediction.', segment=key)
                 result = run_segment(key, values=churn_inputs(customer))
             else:
-                purchases = clv_purchases(customer, observation_date)
+                purchases = clv_purchases(customer, observation_date, currency=currency)
                 progress('database.history.loaded', 'Purchase history read; preparing CLV features.', segment=key, purchase_lines=len(purchases))
                 result = run_segment(key, purchases=purchases,
                                      observation_date=observation_date, currency=currency)
@@ -73,9 +87,9 @@ def execute_customer(key, store_id, customer_id, *, observation_date=None, curre
                              "inconsistent_purchase_amount", "inconsistent_source_identity", "inconsistent_purchase_date", "inconsistent_tenant_history", "conflicting_invoice"}
             # Infrastructure/model errors must not erase a previously valid audience.
             can_update = result.status == "predicted" or any(reason.code in data_failures for reason in result.reasons)
-            if update_memberships and can_update:
+            if update_memberships and can_update and not (key == "clv" and membership_threshold is None):
                 value = (result.prediction.get("churn_probability") if key == "churn" else result.prediction.get("predicted_revenue")) if result.prediction else None
-                is_member = result.status == "predicted" and Decimal(str(value)) >= threshold
+                is_member = result.status == "predicted" and (result.prediction.get("predicted_class") == 1 if key == "churn" and membership_threshold is None else Decimal(str(value)) >= threshold)
                 if is_member:
                     CustomerMembership.objects.update_or_create(store_id=store_id, customer=customer, segment=definition,
                         defaults={"score": Decimal(str(value)) if key == "churn" else None, "assigned_at": timezone.now()})
@@ -86,12 +100,19 @@ def execute_customer(key, store_id, customer_id, *, observation_date=None, curre
             else:
                 progress('membership.write.skipped', 'Membership was not requested or the outcome does not permit changing it.', segment=key)
             payload["membership_policy"] = {"requested": update_memberships, "updated": membership["updated"],
-                "threshold": str(membership_threshold) if update_memberships else None}
+                "threshold": str(membership_threshold) if update_memberships else None,
+                "currency": currency if key == "clv" else None}
             payload["membership"] = membership
             SegmentPrediction.objects.update_or_create(store_id=store_id, customer=customer, segment=definition,
                 defaults={"segment_key": key, "status": result.status, "result": payload,
                           "observation_date": observation_date if key == "clv" else None})
-            progress('prediction.save.pending', 'Result written inside transaction; waiting for commit.', segment=key)
+            if key == 'clv' and update_memberships and membership_threshold is None and not defer_memberships:
+                from .membership import update_top_clv
+                update_top_clv(store_id)
+                saved = SegmentPrediction.objects.get(store_id=store_id, customer=customer, segment=definition)
+                payload['membership'] = membership = saved.result['membership']
+                payload['membership_policy'] = saved.result['membership_policy']
+            progress('prediction.save.pending' , 'Result written inside transaction; waiting for commit.', segment=key)
             after_commit('prediction.save.committed', 'Prediction result committed to database.',
                 segment=key, store_id=store_id, customer_id=customer_id)
         else:

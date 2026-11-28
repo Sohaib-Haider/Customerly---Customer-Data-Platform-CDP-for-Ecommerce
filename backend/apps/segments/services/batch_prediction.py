@@ -64,7 +64,7 @@ def clv_histories(store_id, customers):
     from apps.ingestion.models import Source
     currencies = dict(Source.objects.filter(store_id=store_id).values_list('namespace', 'currency'))
     currencies['ret'] = 'GBP'
-    candidates = [c for c in customers if currencies.get(c.source_customer_id.split(':', 1)[0]) == 'GBP']
+    candidates = [c for c in customers if currencies.get(c.source_customer_id.split(':', 1)[0])]
     histories, cutoffs = defaultdict(list), {}
     if not candidates:
         return histories, cutoffs
@@ -103,13 +103,18 @@ def clv_batch(store_id, customers):
     from ..predictors.clv.predictor import _validate_artifact
     from .eligibility import check_eligibility
     histories, cutoffs = clv_histories(store_id, customers)
+    from apps.ingestion.models import Source
+    from .currency import conversion
+    currencies = dict(Source.objects.filter(store_id=store_id).values_list('namespace', 'currency'))
+    currencies['ret'] = 'GBP'
     results, eligible = {}, []
     for customer in customers:
         cutoff = cutoffs.get(customer.id)
         if cutoff is None:
-            results[customer.id] = unavailable('clv', 'data_unavailable', 'CLV requires declared GBP purchase history.')
+            results[customer.id] = unavailable('clv', 'data_unavailable', 'CLV requires purchase history with a declared source currency.')
             continue
         try:
+            fx = conversion(currencies.get(customer.source_customer_id.split(':', 1)[0]), cutoff)
             prepared = prepare_features(purchase_lines(customer, histories[customer.id]), cutoff)
             if prepared.frame.empty:
                 results[customer.id] = unavailable('clv', 'data_unavailable', 'No valid purchase history.')
@@ -119,23 +124,25 @@ def clv_batch(store_id, customers):
             if not eligibility.eligible:
                 results[customer.id] = unavailable('clv', 'data_unavailable', 'CLV requirements not met.', eligibility=eligibility)
             else:
-                eligible.append((customer.id, prepared, eligibility))
+                eligible.append((customer.id, prepared, eligibility, fx))
         except SegmentError as exc:
+            if exc.code == 'currency_rate_unavailable':
+                raise  # Retry the worker batch later; do not permanently cache an FX outage.
             results[customer.id] = unavailable('clv', exc.code, str(exc))
     progress('batch.eligibility', 'CLV eligibility checked in memory.', eligible=len(eligible), unavailable=len(results))
     if not eligible:
         return results, cutoffs, None
     artifact, digest = load_model('clv')
     pipeline, model_metadata = _validate_artifact(artifact)
-    frame = pd.concat([item[1].frame.loc[:, list(FEATURES)] for item in eligible], ignore_index=True)
+    frame = pd.concat([item[3].frame_to_gbp(item[1].frame).loc[:, list(FEATURES)] for item in eligible], ignore_index=True)
     progress('batch.inference.started', 'Running one vectorized CLV pipeline call for eligible customers.', count=len(eligible))
     raw = np.asarray(pipeline.predict(frame), dtype=float)
     if raw.shape != (len(eligible),) or not np.isfinite(raw).all():
         raise SegmentError('invalid_prediction', 'CLV batch outputs are invalid.')
-    for index, (customer_id, prepared, eligibility) in enumerate(eligible):
+    for index, (customer_id, prepared, eligibility, fx) in enumerate(eligible):
         results[customer_id] = PredictionResult('clv', 'predicted',
-            {'predicted_revenue': float(max(0, raw[index])), 'currency': 'GBP', 'horizon_days': 90},
-            eligibility=eligibility, metadata={'artifact_sha256': digest, 'currency': 'GBP', 'history_days': 288,
+            fx.prediction(raw[index]),
+            eligibility=eligibility, metadata={**fx.metadata(), 'artifact_sha256': digest, 'history_days': 288,
                 'horizon_days': 90, 'trained_at_utc': model_metadata.get('trained_at_utc'),
                 'model_status': model_metadata.get('status', 'not_recorded'),
                 'observation_date': prepared.observation_date, 'history_lines': prepared.history_lines,

@@ -21,7 +21,7 @@ def run_jobs(batch_id=None, limit=100, retry_failed=False):
                 # Nested savepoint: a DB failure in scoring must not poison the
                 # transaction that records the failed job.
                 with transaction.atomic():
-                    result = execute_customer(job.segment_key, job.batch.store_id, job.customer_id, **job.options)
+                    result = execute_customer(job.segment_key, job.batch.store_id, job.customer_id, **job.options, defer_memberships=True)
                 data_codes = {"data_unavailable", "unsupported_population", "unsupported_currency", "missing_unit_price",
                               "inconsistent_purchase_amount", "inconsistent_source_identity", "inconsistent_purchase_date",
                               "inconsistent_tenant_history", "conflicting_invoice", "history_limit_exceeded"}
@@ -55,6 +55,11 @@ def run_jobs(batch_id=None, limit=100, retry_failed=False):
                 continue
             previous = batch.status
             batch.status = "segments_pending" if batch.jobs.filter(status="pending").exists() else "segments_failed" if batch.jobs.filter(status="failed").exists() else "completed"
+            if batch.status == 'completed' and previous != 'completed':
+                clv = batch.review.get('segment_options', {}).get('clv', {})
+                if clv.get('enabled') and clv.get('update_memberships', True) and 'membership_threshold' not in clv:
+                    from apps.segments.services.membership import update_top_clv
+                    update_top_clv(batch.store_id)
             batch.save(update_fields=["status", "updated_at"])
             if previous != batch.status:
                 emit(batch, "segmentation", "segmentation.completed" if batch.status == "completed" else "segmentation.failed",

@@ -184,3 +184,5 @@ network or a real credential.
 * The mapper proposes renames only: id-namespacing, FK resolution, date
   arithmetic and validation all remain in `data_prep/transform/` (the offline
   stage), which runs after mapping for future uploads.
+
+Mapping uses one column per Gemini prompt, in concurrent groups of up to five. Each group finishes before the next starts; ingestion processes files sequentially. Process-local limits cap concurrent SDK calls but do not replace project-wide quota management.

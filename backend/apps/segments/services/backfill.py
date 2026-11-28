@@ -47,10 +47,10 @@ def fill_missing(store_id, limit=25):
                     with connection.cursor() as cursor:
                         cursor.execute("SELECT MAX(order_date) FROM orders WHERE store_id = %s AND customer_id = %s", [db_uuid(store_id), db_uuid(customer.id)])
                         last_date = cursor.fetchone()[0]
-                    if not declaration or declaration["currency"] != "GBP" or last_date is None:
-                        progress('clv.data.unavailable', 'Skipping model prediction: declared GBP purchase history is missing.',
+                    if not declaration or not declaration["currency"] or last_date is None:
+                        progress('clv.data.unavailable', 'Skipping model prediction: purchase history with a declared currency is missing.',
                                  customer_id=customer.id)
-                        payload = unavailable(key, "data_unavailable", "CLV requires declared GBP purchase history.").as_dict()
+                        payload = unavailable(key, "data_unavailable", "CLV requires purchase history with a declared currency.").as_dict()
                         SegmentPrediction.objects.create(store_id=store_id, customer=customer, segment=definition, segment_key=key, status="unavailable", result=payload)
                         after_commit('prediction.save.committed', 'CLV unavailable outcome committed to database.', customer_id=customer.id, segment=key)
                         processed += 1
@@ -58,7 +58,7 @@ def fill_missing(store_id, limit=25):
                     from datetime import date
                     if isinstance(last_date, str):
                         last_date = date.fromisoformat(last_date)
-                    options = {"currency": "GBP", "observation_date": last_date + timedelta(days=1)}
+                    options = {"currency": declaration["currency"], "observation_date": last_date + timedelta(days=1)}
                     progress('clv.cutoff.selected', 'Using the day after the latest recorded purchase as historical observation cutoff.', customer_id=customer.id)
                 execute_customer(key, store_id, customer.id, **options)
                 processed += 1

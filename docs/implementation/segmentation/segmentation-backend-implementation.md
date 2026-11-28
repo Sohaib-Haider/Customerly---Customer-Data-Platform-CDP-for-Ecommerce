@@ -1026,3 +1026,31 @@ Observed on the configured Supabase store during this change: 100 churn customer
 - management/commands/benchmark_segment_jobs.py: rollback-only live verification.
 - views.py, serializers.py, urls.py and services/audiences.py: asynchronous preparation API and progress reads.
 - frontend/src/pages/Audiences.tsx: queue action, polling, progress and filtered member lists.
+
+
+### CLV currency conversion (2026-11-29)
+
+CLV now accepts a declared source currency, including PKR and USD, when a valid reference conversion to GBP is available. The original fitted Random Forest PKL and its GBP training contract remain unchanged. No retraining is performed. Generic preprocessing, canonical stored prices/revenue, and KPI calculations are unchanged.
+
+`segments/services/currency.py` retrieves historical PKR/GBP, USD/GBP, etc. reference rates from [Frankfurter v2](https://frankfurter.dev/). No API key is required. It sends only currency codes and the rate date, never customer data. A bounded process-local cache and lock avoid repeated requests across customers with the same source currency/date; the HTTP timeout is ten seconds. GBP uses an identity conversion and no network. Rates must be positive, finite, match the pair, not be future-dated relative to the requested date, and be no more than ten days old. Missing/invalid rates produce an explicit availability error rather than assumed rates. Worker FX outages fail the batch so its last committed checkpoint can be retried.
+
+Conversion uses one observation-date reference rate (requested for the day before the exclusive observation cutoff, capped at the current day). After training-matched historical features are prepared, only `monetary`, `avg_order_value`, `max_single_order_value`, and `min_single_order_value` are multiplied by the rate to GBP, on a copied frame. Dates, counts, quantities and original purchase records are unchanged. This is a common-date valuation of the history, not per-transaction historical FX accounting. The saved final model scores GBP features. Its nonnegative GBP prediction is divided by the same rate to produce a source-currency estimate.
+
+Prediction payloads contain `predicted_revenue`, `currency`, `predicted_revenue_gbp`, and `horizon_days`. Metadata records source/model currencies, provider, rate, effective date and conversion policy for audit. Customer profiles and audience tables render the returned currency. Single-customer API runs verify that the requested currency matches the source declaration. Individual, ingestion and vectorized worker paths use the same conversion helper.
+
+The upload review now enables CLV whenever a source currency is declared (date/history requirements still apply); ingestion membership thresholds use that source currency, as shown beside the input. The shared Prepare audiences dialog continues to accept an explicitly labeled GBP cutoff because a store can have multiple source currencies. Its worker compares `predicted_revenue_gbp` to that cutoff, never PKR directly to GBP, while displaying predictions in their source currency. Existing valid saved predictions are reused. Explicit preparation reconsiders older currency-blocked unavailable results and FX-unavailable results. No automatic processing or database schema migration is introduced.
+
+Verification uses fixed reference rates and synthetic purchase inputs to confirm conversion parity, unchanged source amounts, caching/error handling, worker persistence/membership, and enabled PKR selection. A live read-only PKR/GBP provider lookup also succeeded. These checks establish implementation behavior; no new country-specific model accuracy evaluation was performed.
+
+
+### Automatic audience defaults (2026-11-29)
+
+This supersedes earlier requirements for mandatory observation dates and membership thresholds in the user flow. Selecting a segment is enough. Membership updates default on in upload review. Churn uses the final classifier's predicted class 1, without asking the owner for a probability. CLV derives each customer's exclusive cutoff as the day after their latest stored purchase; the source currency comes from its declaration. Explicit dates and thresholds remain optional overrides under Advanced settings. Missing history remains unavailable; an automatic date does not invent purchases.
+
+Automatic CLV membership selects the top 20% of eligible store customers with valid stored predictions, rounded up; zero eligible customers yields zero members. Ranking compares GBP-equivalent predictions across currencies and resolves ties by customer UUID, giving a deterministic member count. The fraction is a product audience rule, not an output learned by the model. Ranking reads saved predictions, does not retrain/re-score them, and does not change canonical business amounts.
+
+`segments/services/membership.py` replaces the store's CLV memberships and records `top_20_percent` policy metadata on saved prediction payloads. Preparation workers defer automatic CLV ranking until all customer batches finish; ingestion workers run it after the selected prediction jobs complete. Individual explicit CLV API runs with membership enabled may rank immediately. Counts during scoring can retain the previous completed audience; final ranking updates them together. Churn membership can update with each batch.
+
+`POST /api/audiences/prepare/` accepts an empty body and starts automatic preparation; optional `clv_threshold` retains the advanced GBP cutoff behavior. Internally, the existing preparation job numeric threshold field uses -1 for the automatic policy; public threshold serializers still reject negative inputs. This avoids a database migration. The direct CLV run endpoint also accepts omitted date/currency and derives them from the customer's stored history/source. Membership updates still require persistence.
+
+The main Prepare audiences button runs directly without requesting extra values; a separate Advanced settings button opens overrides. Upload review hides technical inputs inside collapsed optional settings, omits blank values from API payloads, and describes the automatic rules. No processing starts merely by loading a page. Tests cover empty preparation requests, cross-currency top-20% ranking, automatic upload-job cutoff/membership, single-customer API defaults, and classifier-label membership.

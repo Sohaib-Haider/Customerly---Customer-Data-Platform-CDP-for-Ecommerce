@@ -36,6 +36,7 @@ class RevisionSerializer(StrictSerializer):
 
 class MapSerializer(RevisionSerializer):
     use_llm = serializers.BooleanField(default=True)
+    restart = serializers.BooleanField(default=False)
 
 
 class RetryFileSerializer(StrictSerializer):
@@ -44,6 +45,7 @@ class RetryFileSerializer(StrictSerializer):
 
 
 class RetryMappingSerializer(RevisionSerializer):
+    failed_only = serializers.BooleanField(default=False)
     files = serializers.ListField(child=RetryFileSerializer(), min_length=1, max_length=MAX_BATCH_FILES)
 
 
@@ -71,7 +73,7 @@ class FileReviewSerializer(StrictSerializer):
 class SegmentOptionSerializer(StrictSerializer):
     enabled = serializers.BooleanField(default=True)
     observation_date = serializers.DateField(required=False)
-    update_memberships = serializers.BooleanField(default=False)
+    update_memberships = serializers.BooleanField(default=True)
     membership_threshold = serializers.DecimalField(max_digits=24, decimal_places=8, min_value=0, required=False)
 
 
@@ -83,10 +85,6 @@ class ReviewSerializer(RevisionSerializer):
         if set(value) - {"churn", "clv"}:
             raise serializers.ValidationError("Only churn and CLV are implemented.")
         for key, options in value.items():
-            if options["enabled"] and key == "clv" and "observation_date" not in options:
-                raise serializers.ValidationError("CLV requires an explicit source-local observation_date.")
-            if options["update_memberships"] and "membership_threshold" not in options:
-                raise serializers.ValidationError("Membership updates require an explicit threshold.")
             if key == "churn" and options.get("membership_threshold", 0) > 1:
                 raise serializers.ValidationError("Churn threshold cannot exceed 1.")
         return value
@@ -95,6 +93,10 @@ class ReviewSerializer(RevisionSerializer):
 class PageSerializer(StrictSerializer):
     limit = serializers.IntegerField(min_value=1, max_value=100, default=25)
     offset = serializers.IntegerField(min_value=0, default=0)
+
+
+class BatchListSerializer(PageSerializer):
+    request_key = serializers.CharField(max_length=100, required=False)
 
 
 class EventsQuerySerializer(StrictSerializer):

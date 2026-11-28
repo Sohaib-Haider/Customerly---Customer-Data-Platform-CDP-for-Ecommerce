@@ -70,3 +70,70 @@ def test_failed_ai_retry_keeps_existing_target(client):
     assert result.status_code == 200, result.data
     assert next(row for row in result.data['files'][0]['document']['mappings'] if row['source_column'] == 'email')['target_column'] == 'email'
     assert result.data['files'][0]['document']['llm']['error']
+
+
+def test_independent_column_retry_does_not_change_active_batch_or_documents(client):
+    from apps.ingestion.models import Batch
+    body = mapped(client, [('one.csv', 'customer,email,Mystery\n001,a@example.com,123\n')])
+    file = body['files'][0]
+    batch = Batch.objects.get(id=body['id'])
+    batch.active_operation_id = uuid.uuid4()
+    batch.active_stage = 'mapping'
+    batch.save()
+    operation_id = batch.active_operation_id
+    fresh = deepcopy(file['document'])
+    fresh['llm'] = {'used': True, 'error': None}
+    with patch('apps.mapping.mapper.map_csv', return_value=Mock(to_dict=lambda: fresh)) as run, \
+         patch('apps.mapping.llm.GeminiColumnClient') as ai:
+        result = client.post(f"/api/ingestion/batches/{body['id']}/retry-column/",
+            {'file_id': file['id'], 'column': 'Mystery'}, format='json')
+    assert result.status_code == 200, result.data
+    assert result.data['mapping']['source_column'] == 'Mystery'
+    assert run.call_args.kwargs['retry_columns'] == ['Mystery']
+    ai.assert_called_once_with(manual_retry=True)
+    batch.refresh_from_db()
+    assert batch.active_operation_id == operation_id
+    assert batch.revision == body['revision']
+    assert batch.files.get(id=file['id']).document == file['document']
+
+
+def test_independent_column_retry_rejects_unknown_column(client):
+    body = mapped(client, [('one.csv', 'customer,email\n001,a@example.com\n')])
+    with patch('apps.mapping.mapper.map_csv') as run:
+        result = client.post(f"/api/ingestion/batches/{body['id']}/retry-column/",
+            {'file_id': body['files'][0]['id'], 'column': 'unknown'}, format='json')
+    assert result.status_code == 400
+    run.assert_not_called()
+
+
+def test_failed_only_retry_filters_successes_unsupported_and_unattempted_columns(client):
+    from apps.ingestion.models import UploadFile
+    body = mapped(client, [('one.csv', 'customer,email,failed,unsupported,waiting\n001,a@example.com,a,b,c\n')])
+    file = body['files'][0]
+    document = deepcopy(file['document'])
+    for row in document['mappings']:
+        if row['source_column'] in {'failed', 'unsupported', 'waiting'}:
+            row.update(target_table=None, target_column=None, ai_attempts=3, review_note='llm_error: unavailable')
+        if row['source_column'] == 'unsupported':
+            row['review_note'] = 'unsupported_schema: no target'
+        if row['source_column'] == 'waiting':
+            row.update(ai_attempts=0, review_note='pending: not attempted')
+    UploadFile.objects.filter(id=file['id']).update(document=document)
+    fresh = deepcopy(document)
+    fresh['llm'] = {'used': True, 'error': None}
+    with patch('apps.ingestion.remapping.map_csv', return_value=Mock(to_dict=lambda: fresh)) as run:
+        result = client.post(f"/api/ingestion/batches/{body['id']}/remap/", {'revision': body['revision'],
+            'failed_only': True, 'files': [{'file_id': file['id'], 'columns': ['customer', 'email', 'failed', 'unsupported', 'waiting']}]}, format='json')
+    assert result.status_code == 200, result.data
+    assert run.call_args.kwargs['retry_columns'] == ['failed']
+
+
+def test_independent_retry_reports_provider_unavailable_as_column_outcome(client):
+    from apps.mapping.llm import LLMUnavailable
+    body = mapped(client, [('one.csv', 'email\na@example.com\n')])
+    with patch('apps.mapping.llm.GeminiColumnClient', side_effect=LLMUnavailable('Missing key')):
+        result = client.post(f"/api/ingestion/batches/{body['id']}/retry-column/",
+            {'file_id': body['files'][0]['id'], 'column': 'email'}, format='json')
+    assert result.status_code == 200
+    assert result.data['mapping']['ai_outcome'] == 'request_failed'
+    assert result.data['mapping']['ai_attempts'] == 0

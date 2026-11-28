@@ -319,3 +319,38 @@ This change does not resolve that schema decision or alter the schema.
 - [Canonical schema](../../notes/schema-notes/final-schema.md)
 - [Canonical SQL](../../../backend/schema.sql)
 - [Segmentation implementation](../segmentation/segmentation-backend-implementation.md)
+
+### Concurrent column groups — 28 November 2026
+
+Current mapping concurrency is up to five one-column Gemini calls at once. All responses in the group finish before the next group is scheduled. Files remain sequential, and mapped file results still commit individually for live frontend polling. Exact/alias handling, review approval and schema validation are unchanged. This supersedes the previous single-in-flight-call implementation. Per-process concurrency limits do not guarantee compliance with project-wide RPM/TPM/daily quotas.
+
+### Mapping outcome colors and bounded retries — 28 November 2026
+
+Mapping review rows now use text labels and distinct backgrounds: blue for usable AI suggestions, green for exact/alias detection, purple for manual mappings, light red for unresolved/uncertain/API-unavailable outcomes, and darker rose for an explicit no-current-schema-target AI assessment. An API failure, missing key, omitted answer, low-confidence suggestion or hallucinated invalid target is not proof that the schema lacks the attribute. Legacy documents without a reason remain unresolved rather than being guessed unsupported.
+
+Gemini structured suggestions now optionally include resolution=matched, uncertain or unsupported_schema. Unsupported is used only for a null-target answer explicitly identifying a clear concept that has no upload-mappable target, and only when there are no competing valid candidates. The review_note records that assessment, preserving the existing schema gate and manual correction path. It is labeled as an AI assessment, not an infallible database proof.
+
+Each column call has at most three application attempts per invocation. The production SDK now has retries disabled and a 30-second HTTP timeout, preventing SDK retries from multiplying application retries. Uncertain/empty semantic responses can retry up to three times; successful or explicitly unsupported answers stop early. Non-retryable authentication/schema errors stop early as well. Returned mapping documents record ai_attempts, shown as attempts/3 for the current run. A deliberate new user retry starts a fresh bounded invocation; there is no automatic infinite retry or permanent lifetime lockout after credentials/data are corrected. Five-call groups and sequential files remain unchanged.
+
+
+### Independent column retries (2026-11-28)
+
+The row-level Retry AI mapping button sends `POST /api/ingestion/batches/{id}/retry-column/` with one `file_id` and one `column`. This authenticated, store-scoped suggestion endpoint does not acquire the batch operation lease, change revisions/checkpoints or write mapping documents. It can run while the main mapping request is active. Requests have their own per-row loading state and a separate process-local Gemini semaphore (up to five manual calls); they do not join the automatic groups of five or change their completion barrier. Both lanes still share the provider project quota. Each column retains the existing maximum of three attempts.
+
+A successful manual suggestion stays in the current review form as a protected local edit, survives background polling, and is persisted through the normal explicit review/approval flow. It is not a durable checkpoint until review is submitted; reloading before approval discards this local suggestion. Unrelated fields, approvals and batch progress stay unchanged. File/all retry buttons continue using the existing batch operation endpoint.
+
+
+### Updated completion rule: continue after exhausted columns (2026-11-28)
+
+This supersedes earlier instructions that paused the whole mapping run after an exhausted column. Send up to five one-column requests concurrently. Each request settles by succeeding or exhausting its bounded attempts (maximum three; non-retryable failures may finish earlier). Wait for every request and its retries in the current group, then send the next group regardless of failed members. Finish all groups in a file before beginning the next CSV. An exhausted column stays unresolved for manual review or explicit retry; it never causes an infinite retry.
+
+Checkpoint `completed_columns` means attempted/settled, including exhausted columns; `failed_columns` identifies unresolved attempted columns, and `pending_columns` means not yet attempted. Finished files use status `mapped` even if some AI suggestions need attention; their error information remains visible. This permits review of successful fields without blocking later CSVs. Genuine file-reading/processing failures are recorded as `mapping_failed` while other files continue. Resume skips already settled work; explicit retry/reset controls remain available. Individual row retry requests remain independent of the automatic group barrier.
+
+
+### Per-column AI outcomes (2026-11-29)
+
+Every mapping row now serializes `ai_outcome`, `ai_error_code`, `ai_message` and `ai_attempts`. Primary outcomes are `mapped` (schema-gated successful AI mapping), `request_failed` (provider/network/invalid-response failure), and `no_schema_match` (Gemini explicitly returned `resolution: unsupported_schema` with null target fields). A successful but uncertain/invalid/low-confidence suggestion remains `needs_review`; it must not be falsely represented as a confirmed absent schema field or a provider outage. Rule-only/unattempted columns use `not_run`. Existing JSON documents fall back to method/review-note classification without a database migration.
+
+Gemini's structured response includes resolution and explanation. The prompt requires unsupported_schema only when the attribute meaning is understood and no allowed target exists. Every proposed target is checked against the canonical schema. No actual row values are sent. HTTP status and actual attempt counts are captured per failed column; a sibling's API error does not contaminate another column's result. Transient failures settle after up to three attempts, groups still wait for all five requests, and later groups/files continue. Non-retryable authentication/configuration failures can finish sooner.
+
+The frontend shows a compact green AI Mapping result, red AI request failed with HTTP/attempt context and retry, or amber No schema match with a skipped-by-default explanation. Ambiguous successful responses have a separate neutral Needs review result. Confidence bars remain available for numerical confidence; low-confidence suggestions do not default to Import. Failed-only retry controls use structured request_failed results when available and exclude successful/no-schema outcomes. Legacy documents retain the earlier safe fallback.

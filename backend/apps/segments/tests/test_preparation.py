@@ -5,11 +5,11 @@ from apps.segments.models import CustomerMembership, SegmentPrediction
 from apps.segments.services.preparation import assign_saved
 
 
-def test_prepare_requires_authentication_and_explicit_clv_cutoff(audience_data):
+def test_prepare_requires_authentication_and_defaults_to_automatic_selection(audience_data):
     from rest_framework.test import APIClient
     client, *_ = audience_data
     assert APIClient().post('/api/audiences/prepare/', {}, format='json').status_code == 401
-    assert client.post('/api/audiences/prepare/', {}, format='json').status_code == 400
+    assert client.post('/api/audiences/prepare/', {}, format='json').status_code == 202
 
 
 def test_assigns_classifier_label_without_rescoring_and_filters_list(audience_data):

@@ -52,6 +52,6 @@ def test_churn_missing_inputs_explains_why_model_did_not_run(segment_logs):
 
 def test_clv_currency_mismatch_explains_skip(segment_logs):
     from apps.segments.predictors.clv.predictor import predict
-    assert predict([], '2026-01-01', currency='USD').status == 'unavailable'
+    assert predict([], '2026-01-01', currency=None).status == 'unavailable'
     assert 'clv.currency.unavailable' in segment_logs.text
     assert 'clv.inference.started' not in segment_logs.text

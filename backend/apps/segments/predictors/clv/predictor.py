@@ -41,10 +41,9 @@ def _validate_artifact(artifact):
 @logged('clv.predict')
 def predict(purchases, observation_date, *, currency):
     progress('clv.currency.started', 'Checking currency compatibility for the final CLV model.')
-    if currency != CURRENCY:
-        progress('clv.currency.unavailable', 'Currency does not meet the model contract; prediction skipped.')
-        return unavailable("clv", "unsupported_currency", "This model supports GBP inputs only; currency conversion is not implemented.")
     try:
+        from ...services.currency import conversion
+        fx = conversion(currency, observation_date)
         progress('clv.model.started', 'Loading and validating the final saved CLV pipeline.')
         artifact, digest = load_model("clv")
         pipeline, model_metadata = _validate_artifact(artifact)
@@ -61,9 +60,12 @@ def predict(purchases, observation_date, *, currency):
         progress('clv.features.completed', 'Purchase history features prepared.', history_lines=prepared.history_lines,
                  valid_invoices=prepared.valid_invoices, excluded_lines=prepared.excluded_lines)
     except SegmentError as exc:
+        if exc.code in {'unsupported_currency', 'currency_rate_unavailable'}:
+            progress('clv.currency.unavailable', 'Currency conversion could not be completed.', reason=exc.code)
         progress('clv.preparation.unavailable', 'Model or purchase history could not satisfy the CLV contract.', reason=exc.code)
         return unavailable("clv", exc.code, str(exc))
 
+    metadata.update(fx.metadata())
     metadata.update({"observation_date": prepared.observation_date, "history_lines": prepared.history_lines,
                      "valid_invoices": prepared.valid_invoices, "excluded_lines": prepared.excluded_lines})
     # With no history, check that requirement without inventing feature values.
@@ -82,7 +84,7 @@ def predict(purchases, observation_date, *, currency):
     try:
         progress('clv.eligibility.passed', 'CLV evidence is eligible.')
         progress('clv.inference.started', 'Running the saved fitted CLV pipeline.')
-        raw = np.asarray(pipeline.predict(prepared.frame.loc[:, list(FEATURES)]), dtype=float)
+        raw = np.asarray(pipeline.predict(fx.frame_to_gbp(prepared.frame).loc[:, list(FEATURES)]), dtype=float)
     except (ValueError, TypeError):
         progress('clv.inference.failed', 'Saved CLV pipeline could not produce a prediction.')
         return unavailable("clv", "prediction_failed", "The saved pipeline could not score the prepared inputs.", eligibility=eligibility, metadata=metadata)
@@ -90,5 +92,4 @@ def predict(purchases, observation_date, *, currency):
         progress('clv.inference.invalid', 'CLV pipeline returned an invalid output shape or value.')
         return unavailable("clv", "invalid_prediction", "The saved pipeline returned an invalid prediction.", eligibility=eligibility, metadata=metadata)
     progress('clv.inference.completed', 'CLV prediction passed validation; applying the trained output policy.')
-    return PredictionResult("clv", "predicted", {"predicted_revenue": float(np.maximum(0.0, raw[0])),
-        "currency": CURRENCY, "horizon_days": HORIZON_DAYS}, eligibility=eligibility, metadata=metadata)
+    return PredictionResult("clv", "predicted", fx.prediction(raw[0]), eligibility=eligibility, metadata=metadata)

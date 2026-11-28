@@ -24,6 +24,8 @@ results are preserved.
 from __future__ import annotations
 
 from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
+import logging
 from typing import Any
 
 from . import aliases as alias_mod
@@ -31,6 +33,7 @@ from .config import (
     LLM_CONFIDENCE_HIGH,
     LLM_CONFIDENCE_MIN,
     MAX_COLUMNS_PER_PROMPT,
+    MAX_CONCURRENT_LLM_REQUESTS,
     scrub,
 )
 from .detect import KINDS, KindDetection, detect_kinds
@@ -51,6 +54,7 @@ from .profile import profile_csv
 from .schema_catalog import MappableField, SchemaCatalog, get_catalog
 
 _METHOD_RANK = {METHOD_EXACT: 0, METHOD_ALIAS: 1, METHOD_LLM: 3}
+logger = logging.getLogger(__name__)
 
 
 class _Cand:
@@ -100,6 +104,8 @@ def map_csv(
     model: str | None = None,
     kind_override: str | None = None,
     retry_columns: list[str] | None = None,
+    resume_document: dict | None = None,
+    progress_callback=None,
 ) -> MappingResult:
     """Map one CSV's columns onto the canonical schema.
 
@@ -125,8 +131,13 @@ def map_csv(
 
     mappings: list[ColumnMapping] = []
     pending: list[PendingColumn] = []
+    completed = set((resume_document or {}).get('mapping_progress', {}).get('completed_columns', []))
+    previous = {item['source_column']: item for item in (resume_document or {}).get('mappings', [])}
 
     for column in profile.columns:
+        if column in completed and column in previous:
+            mappings.append(ColumnMapping.from_dict(previous[column]))
+            continue
         resolved, pending_payload = _resolve_deterministic(
             column, kind, catalog, accepted_kinds=detection.tied_kinds
         )
@@ -161,6 +172,21 @@ def map_csv(
         if m.target_table and m.target_column
     }
 
+    def publish(snapshot, info, failed):
+        if progress_callback is None:
+            return
+        by_name = {item.source_column: item for item in snapshot}
+        ordered = [by_name.get(name, ColumnMapping(source_column=name, review_note='pending: not attempted')) for name in profile.columns]
+        finished = [item.source_column for item in ordered if item.ai_attempts > 0 or
+            ((item.has_target and item.status != STATUS_UNMAPPED) or (item.review_note or '').startswith('unsupported_schema:'))]
+        document = MappingResult(source_file=Path(csv_path).name, row_count=profile.row_count,
+            source_columns=list(profile.columns), source_profile={'kind_detection': detection.to_dict()},
+            llm_info=dict(info), mappings=ordered).to_dict()
+        document['mapping_progress'] = {'completed_columns': finished, 'failed_columns': list(failed),
+            'pending_columns': [name for name in profile.columns if name not in finished],
+            'state': 'running' if any(name not in finished for name in profile.columns) else 'completed'}
+        progress_callback(document)
+
     if pending:
         _run_llm_stage(
             pending,
@@ -171,6 +197,8 @@ def map_csv(
             llm_client=llm_client,
             model=model,
             llm_info=llm_info,
+            on_group=publish if progress_callback else None,
+            priority_columns=set((resume_document or {}).get('mapping_progress', {}).get('failed_columns', [])),
         )
 
     _flag_collisions(mappings)
@@ -390,6 +418,8 @@ def _run_llm_stage(
     llm_client: LLMClient | None,
     model: str | None,
     llm_info: dict[str, Any],
+    on_group=None,
+    priority_columns=None,
 ) -> None:
     client: LLMClient | None = llm_client
     stage_error: str | None = None
@@ -406,29 +436,91 @@ def _run_llm_stage(
         stage_error = "llm_skipped: LLM stage disabled (--no-llm)"
 
     suggestions: dict[str, LLMSuggestion] = {}
+    attempts: dict[str, int] = {}
+    column_errors = {}
+
+    def annotate(row):
+        row.ai_attempts = attempts.get(row.source_column, 0)
+        failure = column_errors.get(row.source_column)
+        if failure is not None:
+            row.ai_outcome = 'request_failed'
+            row.ai_error_code = getattr(failure, 'http_status', None)
+            row.ai_message = f'AI request failed after {row.ai_attempts} attempt(s). Retry this field.'
+            row.review_note = f'llm_error: {scrub(str(failure))}'
+        elif stage_error and stage_error.startswith('llm_unavailable:') and not row.ai_attempts:
+            row.ai_outcome = 'request_failed'
+            row.ai_message = 'AI mapping is unavailable. Check the provider configuration and retry.'
+        else:
+            row.ai_outcome = row.outcome
+            row.ai_message = row.explanation
+        return row
+
 
     if stage_error is None:
         assert client is not None
         llm_info["model"] = getattr(client, "model", model)
         llm_info["used"] = True
-        for start in range(0, len(pending), MAX_COLUMNS_PER_PROMPT):
-            chunk = pending[start : start + MAX_COLUMNS_PER_PROMPT]
-            try:
-                outcome = client.suggest(chunk, catalog, detection)
-            except LLMError as exc:
-                stage_error = f"llm_error: {scrub(str(exc))}"
-                break
-            for suggestion in outcome.suggestions:
-                suggestions[suggestion.source_column] = suggestion
-            if outcome.dataset_kind:
-                llm_info["dataset_kind_opinion"] = outcome.dataset_kind
-                if detection.override is None and outcome.dataset_kind != detection.primary:
-                    detection.review_required = True
-            llm_info["columns_sent"] += len(chunk)
+        chunks = [pending[start:start + MAX_COLUMNS_PER_PROMPT]
+                  for start in range(0, len(pending), MAX_COLUMNS_PER_PROMPT)]
+        retry_first = [chunk for chunk in chunks if chunk[0].source_column in (priority_columns or set())]
+        remaining = [chunk for chunk in chunks if chunk[0].source_column not in (priority_columns or set())]
+        groups = ([retry_first] if retry_first else []) + [remaining[start:start + MAX_CONCURRENT_LLM_REQUESTS]
+                  for start in range(0, len(remaining), MAX_CONCURRENT_LLM_REQUESTS)]
+        processed_names = set()
+        with ThreadPoolExecutor(max_workers=MAX_CONCURRENT_LLM_REQUESTS) as pool:
+            for group_index, group in enumerate(groups):
+                logger.info('AI mapping: starting group %s with %s concurrent column requests.',
+                            group_index + 1, len(group))
+                futures = [pool.submit(client.suggest, chunk, catalog, detection) for chunk in group]
+                # Await every response, including retries, before the next group.
+                # Aggregate in source order so completion timing cannot change results.
+                for chunk, future in zip(group, futures):
+                    llm_info["columns_sent"] += len(chunk)
+                    try:
+                        outcome = future.result()
+                    except LLMError as exc:
+                        for column in chunk:
+                            attempts[column.source_column] = getattr(exc, 'attempts', 1)
+                            column_errors[column.source_column] = exc
+                        stage_error = f"llm_error: {scrub(str(exc))}"
+                        continue
+                    for column in chunk:
+                        attempts[column.source_column] = outcome.attempts
+                    allowed = {column.source_column for column in chunk}
+                    for suggestion in outcome.suggestions:
+                        if suggestion.source_column in allowed:
+                            suggestions[suggestion.source_column] = suggestion
+                    if outcome.dataset_kind:
+                        llm_info["dataset_kind_opinion"] = outcome.dataset_kind
+                        if detection.override is None and outcome.dataset_kind != detection.primary:
+                            detection.review_required = True
+                if on_group:
+                    processed_names.update(column.source_column for chunk in group for column in chunk)
+                    checkpoint_rows = []
+                    failed = []
+                    for column in pending:
+                        if column.source_column not in processed_names:
+                            continue
+                        row = _mapping_from_suggestion(column, suggestions.get(column.source_column), catalog=catalog,
+                            detection=detection, llm_info=dict(llm_info))
+                        annotate(row)
+                        checkpoint_rows.append(row)
+                        if not ((row.has_target and row.status != STATUS_UNMAPPED) or
+                                (row.review_note or '').startswith('unsupported_schema:')):
+                            failed.append(column.source_column)
+                    if failed and not stage_error:
+                        stage_error = 'ai_uncertain: some columns still need review after bounded attempts'
+                    snapshot_info = {**llm_info, 'error': stage_error}
+                    on_group([*mappings, *checkpoint_rows], snapshot_info, failed)
+                if stage_error:
+                    logger.warning('AI mapping: group %s settled; exhausted columns need review. Continuing to the next group.', group_index + 1)
+                logger.info('AI mapping: group %s completed; next group may start.',
+                            group_index + 1)
 
     if stage_error is not None:
         llm_info["error"] = stage_error
 
+    first_new_mapping = len(mappings)
     for pending_column in pending:
         if pending_column.source_column in suggestions:
             mappings.append(
@@ -440,7 +532,8 @@ def _run_llm_stage(
                     llm_info=llm_info,
                 )
             )
-        elif stage_error is not None:
+
+        elif pending_column.source_column in column_errors or (stage_error and stage_error.startswith(('llm_unavailable:', 'llm_skipped:'))):
             # LLM could not answer — human decision required, never invented.
             mappings.append(
                 ColumnMapping(
@@ -465,6 +558,10 @@ def _run_llm_stage(
             )
 
 
+    for mapping in mappings[first_new_mapping:]:
+        annotate(mapping)
+
+
 def _mapping_from_suggestion(
     pending_column: PendingColumn,
     suggestion: LLMSuggestion | None,
@@ -482,6 +579,10 @@ def _mapping_from_suggestion(
             if suggestion is not None and suggestion.explanation
             else "No canonical target found for this column."
         )
+        if suggestion is not None and suggestion.resolution == 'unsupported_schema':
+            return ColumnMapping(source_column=pending_column.source_column, method='none', status=STATUS_UNMAPPED,
+                explanation=explanation, review_note='unsupported_schema: AI found no suitable current schema target',
+                ai_outcome='no_schema_match', ai_message=explanation)
         if candidates:
             return ColumnMapping(
                 source_column=pending_column.source_column,
@@ -498,6 +599,7 @@ def _mapping_from_suggestion(
             status=STATUS_UNMAPPED,
             confidence=None,
             explanation=explanation + " Left unmapped — no target invented.",
+            review_note='unsupported_schema: AI found no suitable current schema target' if suggestion is not None and suggestion.resolution == 'unsupported_schema' else 'ai_uncertain: no reliable mapping was established',
         )
 
     # --- answer that must pass the schema gate ---------------------------

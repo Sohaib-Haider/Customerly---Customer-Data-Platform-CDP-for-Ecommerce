@@ -140,7 +140,9 @@ def selection(file, decisions):
             fail("Identity columns apply only to occurrence tables without a natural source ID.", file=file)
         approved_columns.update(columns)
     if not assignments:
-        fail("No approved mapped fields or relationships in this file.", file=file)
+        if set(document.source_columns).issubset(set(decisions.get('reject', []))) and not decisions.get('identity_columns'):
+            return {}, set()  # Explicitly skipped file; do not read or preprocess its values.
+        fail("Select columns to import or explicitly skip every column in this file.", file=file)
     source_columns = set(document.source_columns)
     if not approved_columns.issubset(source_columns):
         fail("A calculation, identity or relationship references an absent source column.", file=file)
@@ -203,6 +205,14 @@ def compile_batch(batch, progress=None):
     for file in batch.files.order_by("id"):
         decisions = review[str(file.id)]
         assignments, columns = selection(file, decisions)
+        if not assignments:
+            reports[str(file.id)] = {'skipped': True, 'rows_before': file.row_count,
+                'rows_after': 0, 'policy': 'all_columns_skipped',
+                'removed_duplicate_rows': 0, 'protected_columns': [], 'cleaning': None}
+            warnings.append(f'{file.original_name}: all columns skipped; no data imported from this file.')
+            if progress is not None:
+                progress(file, reports[str(file.id)])
+            continue
         cleaned, reports[str(file.id)] = clean_rows(file, decisions, assignments, columns)
         if progress is not None:
             progress(file, reports[str(file.id)])
@@ -256,7 +266,7 @@ def compile_batch(batch, progress=None):
                         key = qualified(batch.source, json.dumps(identity_values, separators=(",", ":")))
                     else:
                         key = qualified(batch.source, f"file:{file.sha256}:row:{row_number}")
-                        warning = f"{file.id}/{table}: file-row identity; reordered or changed files are new occurrences. Supply identity_columns for updates."
+                        warning = f"{file.id}/{table}: file-row identity; reordered or changed files are new occurrences. Supply identity_columns to recognize and skip previously imported occurrences."
                         if warning not in warnings:
                             warnings.append(warning)
                 previous = records[table].get(key)
@@ -280,8 +290,24 @@ def compile_batch(batch, progress=None):
                 existing = fetch(table, f'"store_id" = %s AND "{NATURAL[table]}" = %s', [str(batch.store_id), key])
                 existing_id = existing[0]["id"] if existing else None
             values["id"] = str(existing_id) if existing_id else identity(batch.store_id, table, key)
+    # Resolve existing identities before validating new records against parents.
+    # Existing business rows are reference data for this import, never patches.
+    for table, collection in records.items():
+        if table == 'holidays':
+            continue
+        for values in collection.values():
+            previous = fetch(table, '"id" = %s', [values['id']])
+            if previous:
+                old = previous[0]
+                if old.get('store_id') is not None and str(old['store_id']) != str(batch.store_id):
+                    fail('An existing record belongs to another store.')
+                values.clear()
+                values.update({key: str(value) if isinstance(value, uuid.UUID) else value for key, value in old.items()})
+                values['_existing'] = True
     for table, collection in records.items():
         for key, values in collection.items():
+            if values.get('_existing'):
+                continue
             specs = catalog.tables[table]
             for column, value in list(values.items()):
                 referenced = specs[column].fk_reference if column in specs else None
@@ -352,19 +378,24 @@ def fetch(table, where, params):
 
 
 def save_records(records):
+    """Insert new identities only; existing rows (including timestamps) stay intact."""
     def parameter(value):
         return str(value) if connection.vendor == "sqlite" and isinstance(value, Decimal) else value
+    inserted, skipped = {}, {}
     for table in ORDER:
-        if table == "holidays":
+        if table == 'holidays':
             continue
         for record in records[table].values():
-            values = {key: value for key, value in record.items() if not key.startswith("_")}
-            exists = record["_existing"]
+            record['_inserted'] = False
+            if record['_existing']:
+                skipped[table] = skipped.get(table, 0) + 1
+                continue
+            values = {key: value for key, value in record.items() if not key.startswith('_')}
+            columns = ', '.join(f'"{key}"' for key in values)
             with connection.cursor() as cursor:
-                if exists:
-                    updates = {key: value for key, value in values.items() if key not in {"id", "store_id", "created_at"}}
-                    if updates:
-                        cursor.execute(f'UPDATE "{table}" SET ' + ", ".join(f'"{key}" = %s' for key in updates) + ' WHERE "id" = %s', [*[parameter(value) for value in updates.values()], values["id"]])
-                else:
-                    columns = ", ".join(f'"{key}"' for key in values)
-                    cursor.execute(f'INSERT INTO "{table}" ({columns}) VALUES (' + ", ".join(["%s"] * len(values)) + ")", [parameter(value) for value in values.values()])
+                cursor.execute(f'INSERT INTO "{table}" ({columns}) VALUES (' + ', '.join(['%s'] * len(values))
+                    + ') ON CONFLICT ("id") DO NOTHING', [parameter(value) for value in values.values()])
+                record['_inserted'] = cursor.rowcount == 1
+            target = inserted if record['_inserted'] else skipped
+            target[table] = target.get(table, 0) + 1
+    return {'counts': inserted, 'skipped_existing': skipped}

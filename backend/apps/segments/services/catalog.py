@@ -13,7 +13,7 @@ from .database import db_uuid
 
 DEFINITIONS = {
     "churn": {"name": "Predicted Churn-Risk", "description": "Customer snapshot churn classification."},
-    "clv": {"name": "Future High-Value / CLV", "description": "Predicted positive purchase revenue over the next 90 days in GBP."},
+    "clv": {"name": "Future High-Value / CLV", "description": "Predicted positive purchase revenue over the next 90 days in the source currency."},
 }
 
 
@@ -45,7 +45,7 @@ def initialize_catalog():
                            "recorded_metrics": metadata.get("held_out_configuration_metrics", {})}
                 trained_at = datetime.fromisoformat(metadata["trained_at_utc"])
                 required = {"model_inputs": list(clv_features), "history_days": 288,
-                            "horizon_days": 90, "currency": "GBP", "minimum_valid_invoices": 1}
+                            "horizon_days": 90, "model_currency": "GBP", "currency_conversion": True, "minimum_valid_invoices": 1}
             definition, _ = SegmentDefinition.objects.get_or_create(name=spec["name"], defaults={
                 "id": uuid.uuid5(uuid.NAMESPACE_URL, "customerly:segment:" + key),
                 "description": spec["description"], "segment_type": "ml", "required_fields": required,

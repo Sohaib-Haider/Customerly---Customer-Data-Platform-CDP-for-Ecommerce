@@ -17,7 +17,7 @@ class Command(BaseCommand):
         parser.add_argument("--store-id", required=True)
         parser.add_argument("--customer-id", action="append", required=True)
         parser.add_argument("--observation-date")
-        parser.add_argument("--currency", choices=["GBP"])
+        parser.add_argument("--currency")
         parser.add_argument("--dry-run", action="store_true")
         parser.add_argument("--update-memberships", action="store_true")
         parser.add_argument("--membership-threshold")

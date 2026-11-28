@@ -82,3 +82,11 @@ describe('signed-in workspace token renewal', () => {
     expect(expired).toHaveBeenCalledOnce();
   });
 });
+
+
+it('submits automatic segment settings without technical values', () => {
+  const result = buildReview([], { clv: { enabled: true, update_memberships: true, observation_date: '', membership_threshold: '' },
+    churn: { enabled: true, update_memberships: true, observation_date: '', membership_threshold: '' } });
+  expect(result.segment_options.clv).toEqual({ enabled: true, update_memberships: true });
+  expect(result.segment_options.churn).toEqual({ enabled: true, update_memberships: true });
+});

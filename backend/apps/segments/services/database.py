@@ -32,15 +32,17 @@ def churn_inputs(customer):
     return {model_input: getattr(customer, column) for model_input, column in CHURN_FIELDS.items()}
 
 
-def clv_purchases(customer, observation_date):
+def clv_purchases(customer, observation_date, currency=None):
     prefix = customer.source_customer_id.split(":", 1)[0]
     if prefix in DEMO_PREFIXES and prefix != "ret":
         raise SegmentError("unsupported_population", "The current CLV model cannot mix this demo source population with Retail GBP history.")
     if prefix not in DEMO_PREFIXES:
         from apps.ingestion.source_metadata import metadata
         declaration = metadata(customer.store_id, prefix)
-        if declaration and declaration["currency"] != "GBP":
-            raise SegmentError("unsupported_currency", "The source's declared currency does not match the GBP model.")
+        if declaration and currency is not None and declaration["currency"] != currency:
+            raise SegmentError("unsupported_currency", "The requested currency does not match the source's declared currency.")
+    if prefix == "ret" and currency not in (None, "GBP"):
+        raise SegmentError("unsupported_currency", "Retail demo history is declared in GBP.")
     cutoff = observation_cutoff(observation_date)
     params = [db_uuid(customer.store_id),
               db_uuid(customer.id),

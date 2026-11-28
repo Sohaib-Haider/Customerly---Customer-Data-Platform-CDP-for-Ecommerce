@@ -76,6 +76,10 @@ def finish(batch_id, token, stage, failed=False):
 
 
 def file_progress(batch, file, report, stage="preprocessing"):
+    if report.get('skipped'):
+        emit(batch, stage, 'cleaning.file_skipped', f'{file.original_name}: all columns skipped; no business data imported.',
+             metadata={'file_id': str(file.id), 'skipped': True, 'rows_before': report['rows_before'], 'rows_after': 0})
+        return
     metadata = {"file_id": str(file.id), "rows_before": report["rows_before"], "rows_after": report["rows_after"],
                 "removed_duplicate_rows": report["removed_duplicate_rows"], "policy": report["policy"]}
     emit(batch, stage, "cleaning.file_completed", "Approved file data processed with identifiers and amounts protected.", metadata=metadata)

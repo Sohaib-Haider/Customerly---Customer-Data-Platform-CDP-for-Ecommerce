@@ -9,3 +9,38 @@
 .review-fieldset{border:0;margin:0;padding:0;min-width:0}.review-fieldset>.notice:first-child{margin-top:0}
 /* Let a customer's remaining cards fill space when unavailable cards are hidden. */
 .available-profile-grid > :only-child { grid-column: 1 / -1; }
+/* Mapping outcomes use colors and text labels together. */
+.mapping-table .mapping-row-ai{background:#eef6ff}
+.mapping-table .mapping-row-rules{background:#effbf5}
+.mapping-table .mapping-row-manual{background:#f4f1ff}
+.mapping-table .mapping-row-unresolved{background:#fff1f2}
+.mapping-table .mapping-row-unsupported{background:#fce4ec}
+.mapping-label{display:block;font-size:10px;line-height:1.5;margin-top:6px;font-weight:600}
+.mapping-label.ai{color:#215bc1}.mapping-label.rules{color:#197350}.mapping-label.manual{color:#6848a2}
+.mapping-label.unresolved{color:#b23b42}.mapping-label.unsupported{color:#85133d}
+.mapping-legend{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}
+.mapping-legend .mapping-label{padding:6px 9px;border-radius:7px;background:#f6f8fc}
+.mapping-legend .unresolved{background:#fff1f2}.mapping-legend .unsupported{background:#fce4ec}
+
+/* Neutral mapping rows with source-to-destination direction. */
+.mapping-table .mapping-row{background:#fff}
+.mapping-table .mapping-direction{width:28px;padding-left:4px;padding-right:4px;text-align:center;color:#8291a9}
+
+.mapping-confidence{margin-top:7px;max-width:150px;min-width:100px}
+.mapping-confidence small{display:block;color:#71809a;font-size:11px;margin-bottom:5px}
+.mapping-confidence-track{height:3px;background:#e9eef5;border-radius:20px;overflow:hidden}
+.mapping-confidence-track>span{display:block;height:100%;border-radius:inherit;transition:width .2s ease}
+.mapping-confidence-track .high{background:#22a879}
+.mapping-confidence-track .medium{background:#e6a528}
+.mapping-confidence-track .low{background:#e35a67}
+
+.mapping-outcome{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:600;border-radius:6px;padding:4px 7px;white-space:nowrap}
+.mapping-outcome::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor}
+.mapping-outcome.success{color:#16734e;background:#e9f8ef}
+.mapping-outcome.failed{color:#b33242;background:#fff0f2}
+.mapping-outcome.unsupported{color:#806019;background:#fff6dd}
+.mapping-outcome.review{color:#68748a;background:#edf1f7}
+.mapping-outcome-detail{max-width:190px;line-height:1.5;margin-top:6px;font-size:10px}
+
+.mapping-outcome.exact{color:#245fbb;background:#eaf2ff}
+.mapping-outcome.alias{color:#7644b1;background:#f2ebff}

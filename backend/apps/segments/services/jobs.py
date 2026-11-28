@@ -28,9 +28,18 @@ def latest_jobs(store_id):
             if (job := PreparationJob.objects.filter(store_id=store_id, segment_key=key).order_by('-created_at').first())]
 
 
+def _retry_currency_result(row):
+    if row.segment_key != 'clv' or row.status == 'predicted':
+        return False
+    reasons = row.result.get('reasons') or []
+    return any(reason.get('code') in {'unsupported_currency', 'currency_rate_unavailable'}
+               or 'declared GBP purchase history' in reason.get('message', '') for reason in reasons)
+
+
 @logged('jobs.enqueue')
-def enqueue(store_id, threshold):
-    threshold = Decimal(threshold)
+def enqueue(store_id, threshold=None):
+    # -1 is the internal automatic-ranking policy marker in the existing numeric column.
+    threshold = Decimal('-1') if threshold is None else Decimal(threshold)
     with transaction.atomic():
         if connection.vendor == 'postgresql':
             lock = int.from_bytes(hashlib.sha256(f'preparation-enqueue:{store_id}'.encode()).digest()[:8], 'big', signed=True)
@@ -96,6 +105,7 @@ def process_batch(job, batch_size=100):
     ids = [person.id for person in page]
     existing = {row.customer_id: row for row in SegmentPrediction.objects.filter(
         store_id=job.store_id, segment=definition, customer_id__in=ids)}
+    existing = {key: row for key, row in existing.items() if not _retry_currency_result(row)}
     missing = [person for person in page if person.id not in existing]
     progress('jobs.batch.loaded', 'Customer inputs and saved predictions read in bulk.', segment=job.segment_key,
         count=len(page), missing=len(missing), reused=len(existing))
@@ -117,6 +127,13 @@ def process_batch(job, batch_size=100):
         # Re-read after acquiring the same locks used by explicit model runs.
         existing = {row.customer_id: row for row in SegmentPrediction.objects.filter(
             store_id=job.store_id, segment=definition, customer_id__in=ids)}
+        stale = [row for row in existing.values() if _retry_currency_result(row) and row.customer_id in results]
+        for row in stale:
+            result = results[row.customer_id]
+            row.status, row.result = result.status, result.as_dict()
+            row.observation_date, row.computed_at = cutoffs.get(row.customer_id), now
+        if stale:
+            SegmentPrediction.objects.bulk_update(stale, ['status', 'result', 'observation_date', 'computed_at'], batch_size=100)
         new = [SegmentPrediction(store_id=job.store_id, customer_id=person.id, segment=definition,
             segment_key=job.segment_key, status=results[person.id].status,
             result=results[person.id].as_dict(), observation_date=cutoffs.get(person.id))
@@ -138,9 +155,11 @@ def process_batch(job, batch_size=100):
                 member = prediction['predicted_class'] == 1
                 score = Decimal(str(prediction['churn_probability']))
             else:
+                if job.clv_threshold < 0:
+                    continue  # Automatic ranking runs after every prediction batch has finished.
                 if prediction.get('predicted_revenue') is None:
                     continue
-                member = Decimal(str(prediction['predicted_revenue'])) >= job.clv_threshold
+                member = Decimal(str(prediction.get('predicted_revenue_gbp', prediction['predicted_revenue']))) >= job.clv_threshold
                 score = None
             if member:
                 included.append(CustomerMembership(store_id=job.store_id, customer_id=person.id,
@@ -149,7 +168,8 @@ def process_batch(job, batch_size=100):
                 excluded.append(person.id)
             row.result['membership_policy'] = {'requested': True, 'updated': True,
                 'rule': 'predicted_class_1' if job.segment_key == 'churn' else 'predicted_revenue_at_least',
-                'threshold': None if job.segment_key == 'churn' else str(job.clv_threshold)}
+                'threshold': None if job.segment_key == 'churn' else str(job.clv_threshold),
+                'currency': None if job.segment_key == 'churn' else 'GBP'}
             row.result['membership'] = {'updated': True, 'is_member': member}
             changed.append(row)
         CustomerMembership.objects.bulk_create(included, batch_size=100, update_conflicts=True,
@@ -169,6 +189,9 @@ def process_batch(job, batch_size=100):
         current.status = 'completed' if len(page) < batch_size else 'queued'
         if current.status == 'completed':
             current.total = current.processed
+            if job.segment_key == 'clv' and job.clv_threshold < 0:
+                from .membership import update_top_clv
+                current.member_count = update_top_clv(job.store_id)
         current.lease_token = current.lease_until = None
         current.error_code = ''
         current.save()

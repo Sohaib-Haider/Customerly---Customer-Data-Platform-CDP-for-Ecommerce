@@ -29,17 +29,18 @@ import json
 import time
 import threading
 from dataclasses import dataclass, field
-from typing import Any, Protocol
+from typing import Any, Protocol, Literal
 
 from pydantic import BaseModel, Field, ValidationError
 
-from .config import MAX_COLUMNS_PER_PROMPT, model_name, scrub
+from .config import MAX_COLUMNS_PER_PROMPT, MAX_CONCURRENT_LLM_REQUESTS, model_name, scrub
 from .detect import KINDS, KindDetection
 from .schema_catalog import SchemaCatalog
 
 MAX_ATTEMPTS = 3  # 1 try + 2 retries for transient errors
 _RETRY_BACKOFF_SECONDS = (1.5, 3.0)
-_GEMINI_REQUEST_LOCK = threading.Lock()
+_GEMINI_REQUEST_SLOTS = threading.BoundedSemaphore(MAX_CONCURRENT_LLM_REQUESTS)
+_MANUAL_REQUEST_SLOTS = threading.BoundedSemaphore(5)
 
 
 class LLMError(Exception):
@@ -70,6 +71,7 @@ class _SuggestionSchema(BaseModel):
     target_column: str | None = None
     confidence: float = Field(default=0.0, ge=0.0, le=1.0)
     explanation: str = ""
+    resolution: Literal['matched', 'uncertain', 'unsupported_schema'] = 'uncertain'
 
 
 class _MappingResponseSchema(BaseModel):
@@ -96,6 +98,7 @@ class LLMSuggestion:
     target_column: str | None
     confidence: float
     explanation: str
+    resolution: str = 'uncertain'
 
 
 @dataclass
@@ -103,6 +106,7 @@ class LLMOutcome:
     suggestions: list[LLMSuggestion] = field(default_factory=list)
     dataset_kind: str | None = None  # model's own kind opinion (reviewable)
     error: str | None = None
+    attempts: int = 1
 
 
 class LLMClient(Protocol):
@@ -175,6 +179,10 @@ not business event times: return null unless a target describes exactly that mom
 `start_date`/`end_date` dates describe coupon campaigns; files with \
 `channel`/`topic`/`started_at` describe marketing (messaging) campaigns. A \
 `category` column in a messaging file categorises messages, not products.
+9. Set resolution to matched when a valid target fits, uncertain when you cannot
+determine the meaning, or unsupported_schema ONLY when the meaning is clear but
+the supplied upload-mappable schema has no suitable target. Missing evidence or
+an ambiguous header is uncertain, not unsupported_schema. Explain the distinction.
 
 CANONICAL TARGETS (upload-mappable fields only)
 {targets}
@@ -190,7 +198,7 @@ UNRESOLVED SOURCE COLUMNS (JSON, safe metadata)
 class GeminiColumnClient:
     """Production client backed by the official google-genai SDK."""
 
-    def __init__(self, api_key: str | None = None, model: str | None = None) -> None:
+    def __init__(self, api_key: str | None = None, model: str | None = None, *, manual_retry: bool = False) -> None:
         # Import late so the rest of the package (and tests) work without the SDK.
         try:
             from google import genai  # type: ignore
@@ -211,12 +219,18 @@ class GeminiColumnClient:
         self.model = model_name(model)
         self._genai = genai
         self._client: Any = None
+        self._client_lock = threading.Lock()
+        self._request_slots = _MANUAL_REQUEST_SLOTS if manual_retry else _GEMINI_REQUEST_SLOTS
 
     @property
     def client(self) -> Any:
         # Lazy: constructing genai.Client can hit credential discovery.
         if self._client is None:
-            self._client = self._genai.Client(api_key=self._key)
+            with self._client_lock:
+                if self._client is None:
+                    self._client = self._genai.Client(api_key=self._key,
+                        http_options=self._genai.types.HttpOptions(timeout=30000,
+                            retry_options=self._genai.types.HttpRetryOptions(attempts=1)))
         return self._client
 
     def suggest(
@@ -233,42 +247,55 @@ class GeminiColumnClient:
         last_failure: LLMError | None = None
         for attempt in range(MAX_ATTEMPTS):
             try:
-                # One in-flight Gemini call in this Django process, including
-                # calls made by different mapping requests/threads.
-                with _GEMINI_REQUEST_LOCK:
+                # Bound calls across all mapping threads in this Django process.
+                with self._request_slots:
                     response = self.client.models.generate_content(
                         model=self.model, contents=prompt, config=config
                     )
                 parsed = self._parse(response)
-                return self._to_outcome(parsed, pending)
+                outcome = self._to_outcome(parsed, pending)
+                outcome.attempts = attempt + 1
+                unresolved = not outcome.suggestions or any(
+                    not item.target_table and item.resolution != 'unsupported_schema'
+                    for item in outcome.suggestions)
+                if unresolved and attempt < MAX_ATTEMPTS - 1:
+                    continue
+                return outcome
             except errors.APIError as exc:
                 code = getattr(exc, "code", None)
                 message = scrub(str(exc))[:300]
                 if code in (401, 403):
-                    raise LLMUnavailable(
-                        f"Gemini rejected the API key (HTTP {code}) — check GEMINI_API_KEY"
-                    ) from None
+                    failure = LLMUnavailable(f'Gemini rejected the API key (HTTP {code}); check GEMINI_API_KEY')
+                    failure.attempts, failure.http_status = attempt + 1, code
+                    raise failure from None
                 if code == 429:
                     last_failure = LLMRateLimit(
                         "Gemini rate limit (HTTP 429) — retried and still throttled"
                     )
                 else:
                     last_failure = LLMError(f"Gemini API error (HTTP {code}): {message}")
+                last_failure.attempts = attempt + 1
+                last_failure.http_status = code
                 if code in (429, 500, 502, 503, 504) and attempt < MAX_ATTEMPTS - 1:
                     time.sleep(_RETRY_BACKOFF_SECONDS[min(attempt, len(_RETRY_BACKOFF_SECONDS) - 1)])
                     continue
                 raise last_failure from None
-            except LLMError:
-                raise  # LLMBadResponse from _parse passes through untouched
+            except LLMError as exc:
+                exc.attempts = attempt + 1
+                if attempt < MAX_ATTEMPTS - 1:
+                    continue
+                raise
             except (json.JSONDecodeError, ValidationError, TypeError, ValueError) as exc:
-                raise LLMBadResponse(
-                    f"Gemini returned a response that violates the JSON schema: "
-                    f"{scrub(str(exc))[:300]}"
-                ) from None
+                last_failure = LLMBadResponse('Gemini returned a response that violates the JSON schema.')
+                last_failure.attempts = attempt + 1
+                if attempt < MAX_ATTEMPTS - 1:
+                    continue
+                raise last_failure from None
             except Exception as exc:  # httpx/network failures, SDK internals
                 last_failure = LLMError(
                     f"network/SDK failure calling Gemini: {scrub(str(exc))[:300]}"
                 )
+                last_failure.attempts = attempt + 1
                 if attempt < MAX_ATTEMPTS - 1:
                     time.sleep(_RETRY_BACKOFF_SECONDS[min(attempt, len(_RETRY_BACKOFF_SECONDS) - 1)])
                     continue
@@ -301,6 +328,7 @@ class GeminiColumnClient:
                 target_column=item.target_column,
                 confidence=float(item.confidence),
                 explanation=item.explanation.strip(),
+                resolution=item.resolution,
             )
             # only accept answers for columns we actually asked about
             for item in parsed.suggestions

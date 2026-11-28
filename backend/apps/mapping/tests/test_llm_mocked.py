@@ -61,7 +61,7 @@ def test_llm_semantic_mapping_high_confidence(csv_factory, tmp_path, fake_llm_fa
     assert result.llm_info["model"] == "fake-llm"
     assert result.llm_info["columns_sent"] == 4
     assert result.llm_info["error"] is None
-    assert fake.calls == [[column] for column in UNKNOWN_COLUMNS]
+    assert sorted(fake.calls) == sorted([[column] for column in UNKNOWN_COLUMNS])
 
 
 def test_llm_landing_on_alias_target_adopts_documented_context(

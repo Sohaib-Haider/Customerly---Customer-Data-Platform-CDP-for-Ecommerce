@@ -132,7 +132,7 @@ def test_final_clv_model_predicts_without_opt_in():
 
 def test_supported_currency_is_required():
     with patch.object(RandomForestRegressor, "predict", side_effect=AssertionError("Must skip")):
-        assert run_segment("clv", purchases=[line()], observation_date=CUTOFF, currency="USD").reasons[0].code == "unsupported_currency"
+        assert run_segment("clv", purchases=[line()], observation_date=CUTOFF, currency="invalid").reasons[0].code == "unsupported_currency"
         assert run_segment("clv", purchases=[line()], observation_date=CUTOFF).reasons[0].code == "unsupported_currency"
 
 

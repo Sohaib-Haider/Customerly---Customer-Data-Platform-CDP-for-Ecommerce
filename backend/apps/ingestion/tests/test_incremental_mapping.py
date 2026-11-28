@@ -46,5 +46,5 @@ def test_failed_file_does_not_rollback_completed_files_and_resume_skips_them(cli
     assert response.data['activity']['stage'] is None
     with patch('apps.ingestion.services.map_csv', wraps=map_csv) as retry:
         finished = client.post(url, {'revision': response.data['revision'], 'use_llm': False}, format='json')
-    retry.assert_called_once()
+    assert retry.call_count == 1
     assert finished.data['status'] == 'mapped'

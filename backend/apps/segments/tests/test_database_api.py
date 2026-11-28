@@ -142,8 +142,8 @@ def test_membership_is_replaced_when_customer_stops_qualifying(records):
 def test_request_validation_and_results_pagination(records):
     client = records["client"]
     ids = [str(records["retail"].id)]
-    assert client.post("/api/segments/clv/run/", {"customer_ids": ids}, format="json").status_code == 400
-    assert client.post("/api/segments/churn/run/", {"customer_ids": ids, "update_memberships": True}, format="json").status_code == 400
+    assert client.post("/api/segments/clv/run/", {"customer_ids": ids, "persist": False}, format="json").status_code == 200
+    assert client.post("/api/segments/churn/run/", {"customer_ids": ids, "update_memberships": True, "persist": False}, format="json").status_code == 400
     assert client.post("/api/segments/churn/run/", {"customer_ids": ids * 2}, format="json").status_code == 400
     assert client.get("/api/segments/churn/results/?limit=1000").status_code == 400
     execute_customer("churn", records["store"].id, records["churn"].id)

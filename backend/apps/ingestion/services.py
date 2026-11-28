@@ -115,19 +115,40 @@ def create_batch(principal, source_id, request_key, files):
         raise
 
 
-def map_batch(principal, batch_id, revision, use_llm=True):
+def mapping_checkpoint(principal, batch_id, file, token, document):
+    from django.utils import timezone
+    with transaction.atomic():
+        batch = batch_for(principal, batch_id, lock=True)
+        if batch.active_operation_id != token:
+            raise Conflict('A newer mapping operation owns this batch.')
+        file.document = document
+        file.save(update_fields=['document'])
+        progress = document['mapping_progress']
+        emit(batch, 'mapping', 'mapping.group_saved', f'{file.original_name}: column group saved.',
+            level='warning' if progress['failed_columns'] else 'success', metadata={'file_id': str(file.id),
+            'completed_columns': len(progress['completed_columns']), 'pending_columns': len(progress['pending_columns']),
+            'failed_columns': len(progress['failed_columns'])})
+        batch.operation_started_at = timezone.now()
+        batch.save(update_fields=['operation_started_at', 'updated_at'])
+
+
+def map_batch(principal, batch_id, revision, use_llm=True, restart=False):
     from django.utils import timezone
     from .compiler import read_file
     with transaction.atomic():
         batch = batch_for(principal, batch_id, lock=True)
         check_revision(batch, revision)
         writable(batch)
+        if not restart and batch.status in {'mapped', 'reviewed', 'validated', 'validation_failed'}:
+            return batch  # Starting/resuming is idempotent; explicit AI retry is separate.
         token = batch.active_operation_id
-        resume = batch.status in {'mapping', 'mapping_failed'}
+        resume = not restart and batch.status in {'mapping', 'mapping_failed'}
         batch.status, batch.report = 'mapping', {}
         if not resume:
             batch.review = {}
-            batch.files.update(status='uploaded')
+            batch.files.update(status='uploaded', document={}, approved_document={})
+        if restart:
+            emit(batch, 'mapping', 'mapping.reset', 'Mapping progress and current review cleared; restarting with the existing private CSVs.', level='warning')
         batch.save()
         file_ids = list(batch.files.order_by('id').values_list('id', flat=True))
     for file_id in file_ids:
@@ -148,7 +169,9 @@ def map_batch(principal, batch_id, revision, use_llm=True):
                 path = Path(directory) / 'upload.csv'
                 with storage().open(file.storage_name, 'rb') as handle:
                     path.write_bytes(handle.read())
-                result = map_csv(path, use_llm=use_llm)
+                result = map_csv(path, use_llm=use_llm,
+                    resume_document=file.document if resume else None,
+                    progress_callback=lambda document: mapping_checkpoint(principal, batch_id, file, token, document))
             result.source_file = file.original_name
         except Exception as exc:
             with transaction.atomic():
@@ -164,7 +187,11 @@ def map_batch(principal, batch_id, revision, use_llm=True):
             batch = batch_for(principal, batch_id, lock=True)
             if batch.active_operation_id != token:
                 raise Conflict('A newer mapping operation owns this batch.')
-            file.document, file.approved_document, file.status = result.to_dict(), {}, 'mapped'
+            progress = file.document.get('mapping_progress')
+            document = result.to_dict()
+            if progress:
+                document['mapping_progress'] = {**progress, 'state': 'completed'}
+            file.document, file.approved_document, file.status = document, {}, 'mapped'
             file.save(update_fields=['document', 'approved_document', 'status'])
             canonical_upload(file, batch, 'mapped')
             ai_error = bool(result.llm_info.get('error')) and use_llm
@@ -199,8 +226,8 @@ def review_batch(principal, batch_id, revision, files, segment_options):
         reviewed = [str(item["file_id"]) for item in files]
         if len(set(reviewed)) != len(reviewed) or set(reviewed) != set(uploaded):
             raise ValidationError("Review must include each file exactly once.")
-        if segment_options.get("clv", {}).get("enabled") and batch.source.currency != "GBP":
-            raise ValidationError("The current CLV model requires the source's verified currency to be GBP.")
+        if segment_options.get("clv", {}).get("enabled") and not batch.source.currency:
+            raise ValidationError("CLV requires the source's declared currency.")
         for decisions in files:
             file = uploaded[str(decisions["file_id"])]
             result = MappingResult.from_dict(file.document)
@@ -271,12 +298,18 @@ def process_batch(principal, batch_id, revision):
             with connection.cursor() as cursor:
                 cursor.execute("SELECT pg_advisory_xact_lock(%s)", [lock_id])
         records, report = compile_batch(batch, progress=lambda file, report: file_progress(batch, file, report, stage="saving"))
-        save_records(records)
-        customers = {item["id"] for item in records["customers"].values()}
+        saved_counts = save_records(records)
+        report.update(saved_counts)
+        if saved_counts['skipped_existing']:
+            total_skipped = sum(saved_counts['skipped_existing'].values())
+            report['warnings'].append(f'{total_skipped} existing database records were skipped; their stored values were kept unchanged.')
+        customers = {item["id"] for item in records["customers"].values() if item.get('_inserted')}
         for table in ("orders", "events", "message_sends", "coupon_redemptions"):
-            customers.update(item["customer_id"] for item in records[table].values() if item.get("customer_id"))
-            customers.update(item["_previous_customer_id"] for item in records[table].values() if item.get("_previous_customer_id"))
+            customers.update(item["customer_id"] for item in records[table].values() if item.get("customer_id") and item.get("_inserted"))
+            customers.update(item["_previous_customer_id"] for item in records[table].values() if item.get("_previous_customer_id") and item.get("_inserted"))
         for item in records["order_items"].values():
+            if not item.get("_inserted"):
+                continue
             for order_id in {item["order_id"], item.get("_previous_order_id", item["order_id"])}:
                 order = fetch("orders", '"id" = %s AND "store_id" = %s', [order_id, str(batch.store_id)])
                 if order:
@@ -318,10 +351,16 @@ def process_batch(principal, batch_id, revision):
 
 
 def batch_detail(batch):
+    from datetime import timedelta
+    from django.conf import settings
+    from django.utils import timezone
+    can_resume = bool(batch.active_operation_id and batch.operation_started_at and
+        timezone.now() - batch.operation_started_at >= timedelta(seconds=getattr(settings, 'INGESTION_OPERATION_TIMEOUT_SECONDS', 1800)))
     return {"id": str(batch.id), "source_id": str(batch.source_id), "status": batch.status,
             "revision": batch.revision, "uploaded_by": str(batch.uploaded_by),
             "created_at": batch.created_at, "updated_at": batch.updated_at,
             "activity": {"operation_id": str(batch.active_operation_id) if batch.active_operation_id else None,
+                         "can_resume": can_resume,
                          "stage": batch.active_stage or None, "started_at": batch.operation_started_at,
                          "latest_event_id": batch.events.order_by("-id").values_list("id", flat=True).first()},
             "review": batch.review, "report": batch.report,

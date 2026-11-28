@@ -9,15 +9,15 @@ from apps.mapping.mapper import map_csv
 from apps.mapping.models import MappingResult
 from .activity import emit
 from .compiler import read_file
-from .services import batch_for, canonical_upload, check_revision, writable, Conflict
+from .services import batch_for, canonical_upload, check_revision, writable, Conflict, mapping_checkpoint
 
 
-def retry_mapping(principal, batch_id, revision, files):
+def retry_mapping(principal, batch_id, revision, files, failed_only=False):
     with transaction.atomic():
         batch = batch_for(principal, batch_id, lock=True)
         check_revision(batch, revision)
         writable(batch)
-        if batch.status not in {'mapped', 'reviewed', 'validated', 'validation_failed'}:
+        if batch.status not in {'mapped', 'reviewed', 'validated', 'validation_failed', 'mapping_failed'}:
             raise Conflict('Map uploaded files before retrying AI suggestions.')
         uploaded = {str(file.id): file for file in batch.files.all()}
         ids = [str(item['file_id']) for item in files]
@@ -30,6 +30,17 @@ def retry_mapping(principal, batch_id, revision, files):
             columns = list(dict.fromkeys(item['columns']))
             if set(columns) - names:
                 raise ValidationError('A selected field does not exist in its uploaded file.')
+            if failed_only:
+                def failed(row):
+                    if row.get('ai_outcome') and row['ai_outcome'] != 'not_run':
+                        return row['ai_outcome'] == 'request_failed'
+                    note = row.get('review_note') or ''
+                    return (not row.get('target_column') and not row.get('target_table')
+                        and not note.startswith(('pending:', 'unsupported_schema:'))
+                        and (row.get('ai_attempts', 0) > 0 or note.startswith(('llm_error:', 'llm_unavailable:'))
+                             or bool(file.document.get('llm', {}).get('error') and not file.document['llm']['error'].startswith('llm_skipped:'))))
+                failures = {row['source_column'] for row in file.document.get('mappings', []) if failed(row)}
+                columns = [name for name in columns if name in failures]
             saved = next((row for row in batch.review.get('files', []) if str(row['file_id']) == str(file.id)), {})
             protected = set(saved.get('approve', [])) | set(saved.get('reject', []))
             protected.update(row['source_column'] for row in saved.get('set_targets', []))
@@ -47,6 +58,16 @@ def retry_mapping(principal, batch_id, revision, files):
         batch.revision += 1
         batch.save()
     for file, columns in selections:
+        original_document = file.document
+        def checkpoint_retry(document):
+            replacements = {row['source_column']: row for row in document['mappings']
+                            if row['source_column'] in columns and row.get('ai_attempts', 0) > 0}
+            merged = []
+            for row in original_document['mappings']:
+                replacement = replacements.get(row['source_column'])
+                merged.append(replacement if replacement and (replacement.get('target_column') or not row.get('target_column')) else row)
+            checkpoint = {**original_document, **{key: document[key] for key in ('llm', 'mapping_progress')}, 'mappings': merged}
+            mapping_checkpoint(principal, batch_id, file, token, checkpoint)
         with transaction.atomic():
             batch = batch_for(principal, batch_id, lock=True)
             if batch.active_operation_id != token:
@@ -62,14 +83,17 @@ def retry_mapping(principal, batch_id, revision, files):
                 path = Path(directory) / 'upload.csv'
                 with storage().open(file.storage_name, 'rb') as handle:
                     path.write_bytes(handle.read())
-                fresh = map_csv(path, use_llm=True, retry_columns=columns).to_dict()
+                fresh = map_csv(path, use_llm=True, retry_columns=columns,
+                    progress_callback=checkpoint_retry).to_dict()
             replacements = {row['source_column']: row for row in fresh['mappings'] if row['source_column'] in columns}
-            old = file.document
+            old = original_document
             merged = []
             for row in old['mappings']:
                 replacement = replacements.get(row['source_column'])
                 merged.append(replacement if replacement and (replacement.get('target_column') or not row.get('target_column')) else row)
             document = {**old, 'mappings': merged, 'llm': fresh['llm'], 'generated_at': fresh.get('generated_at')}
+            if file.document.get('mapping_progress'):
+                document['mapping_progress'] = file.document['mapping_progress']
             document['summary'] = MappingResult.from_dict(document).summary()
         except Exception as exc:
             # Keep the previous document and continue processing the next file.
@@ -79,6 +103,7 @@ def retry_mapping(principal, batch_id, revision, files):
             batch = batch_for(principal, batch_id, lock=True)
             if batch.active_operation_id != token:
                 raise Conflict('A newer mapping operation owns this batch.')
+            failed = bool(document['llm'].get('error'))
             file.document, file.approved_document, file.status = document, {}, 'mapped'
             file.save(update_fields=['document', 'approved_document', 'status'])
             canonical_upload(file, batch, 'mapped')
@@ -91,5 +116,11 @@ def retry_mapping(principal, batch_id, revision, files):
             from django.utils import timezone
             batch.operation_started_at = timezone.now()
             batch.save(update_fields=['operation_started_at', 'updated_at'])
+    with transaction.atomic():
+        batch = batch_for(principal, batch_id, lock=True)
+        if batch.active_operation_id != token:
+            raise Conflict('A newer mapping operation owns this batch.')
+        batch.status = 'mapped' if not batch.files.exclude(status='mapped').exists() else 'mapping_failed'
+        batch.save(update_fields=['status', 'updated_at'])
     batch.refresh_from_db()
     return batch

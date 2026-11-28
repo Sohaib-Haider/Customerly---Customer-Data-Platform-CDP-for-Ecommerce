@@ -51,8 +51,12 @@ class BatchesView(IngestionView):
     parser_classes = [MultiPartParser]
 
     def get(self, request):
-        query = self.validated(PageSerializer, request.query_params)
+        from .serializers import BatchListSerializer
+        query = self.validated(BatchListSerializer, request.query_params)
+        request_key = query.pop('request_key', None)
         rows = Batch.objects.filter(store_id=request.user.store_id).order_by("-created_at", "id")
+        if request_key is not None:
+            rows = rows.filter(request_key=request_key)
         page = rows[query["offset"]:query["offset"] + query["limit"]]
         return Response({"count": rows.count(), **query, "results": list(page.values(
             "id", "source_id", "status", "revision", "created_at", "updated_at"))})
@@ -159,3 +163,48 @@ class DownloadView(IngestionView):
         except (batch.files.model.DoesNotExist, FileNotFoundError):
             raise Http404 from None
         return FileResponse(handle, as_attachment=True, filename=file.original_name, content_type="text/csv")
+
+
+class ColumnRetryView(IngestionView):
+    """Independent suggestion request; review persists the chosen result later."""
+    def post(self, request, batch_id):
+        from rest_framework import serializers
+        from .serializers import StrictSerializer
+        from .compiler import read_file
+        from apps.mapping.mapper import map_csv
+        from apps.mapping.llm import GeminiColumnClient, LLMError
+        from pathlib import Path
+        import tempfile
+
+        class Input(StrictSerializer):
+            file_id = serializers.UUIDField()
+            column = serializers.CharField(max_length=255)
+        data = self.validated(Input, request.data)
+        batch = services.batch_for(request.user, batch_id)
+        services.writable(batch)
+        if batch.active_stage and batch.active_stage != 'mapping':
+            raise services.Conflict('Wait for preprocessing or saving to finish.')
+        try:
+            file = batch.files.get(id=data['file_id'])
+        except batch.files.model.DoesNotExist:
+            raise serializers.ValidationError('Select a file from this upload.')
+        if data['column'] not in file.document.get('source', {}).get('columns', []):
+            raise serializers.ValidationError('Select a detected column from this file.')
+        try:
+            ai = GeminiColumnClient(manual_retry=True)
+        except LLMError:
+            row = next(dict(item) for item in file.document['mappings'] if item['source_column'] == data['column'])
+            row.update(ai_outcome='request_failed', ai_attempts=0, ai_error_code=None,
+                       ai_message='AI mapping is unavailable. Check the provider configuration and retry.')
+            return Response({'file_id': str(file.id), 'column': data['column'], 'mapping': row,
+                             'error': row['ai_message']})
+        read_file(file)
+        with tempfile.TemporaryDirectory(prefix='customerly-column-') as directory:
+            path = Path(directory) / 'upload.csv'
+            with storage().open(file.storage_name, 'rb') as handle:
+                path.write_bytes(handle.read())
+            result = map_csv(path, retry_columns=[data['column']],
+                             llm_client=ai).to_dict()
+        return Response({'file_id': str(file.id), 'column': data['column'],
+                         'mapping': next(row for row in result['mappings'] if row['source_column'] == data['column']),
+                         'error': result['llm'].get('error')})

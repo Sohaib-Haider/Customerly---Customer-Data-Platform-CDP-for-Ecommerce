@@ -120,6 +120,24 @@ class ColumnMapping:
     candidates: list[Candidate] = field(default_factory=list)
     review_note: str | None = None  # e.g. collision, llm_unavailable
     corrected_from: str | None = None  # set by review on manual correction
+    ai_attempts: int = 0
+    ai_outcome: str = ''
+    ai_error_code: int | None = None
+    ai_message: str = ''
+
+    @property
+    def outcome(self):
+        if self.ai_outcome:
+            return self.ai_outcome
+        note = self.review_note or ''
+        if note.startswith('unsupported_schema:'):
+            return 'no_schema_match'
+        if note.startswith(('llm_error:', 'llm_unavailable:')):
+            return 'request_failed'
+        if self.method == METHOD_LLM:
+            return 'mapped' if self.has_target and self.status != STATUS_UNMAPPED else 'needs_review'
+        return 'needs_review' if self.ai_attempts else 'not_run'
+
 
     @property
     def has_target(self) -> bool:
@@ -145,12 +163,19 @@ class ColumnMapping:
             "candidates": [c.to_dict() for c in self.candidates],
             "review_note": self.review_note,
             "corrected_from": self.corrected_from,
+            "ai_attempts": self.ai_attempts,
+            "ai_outcome": self.outcome,
+            "ai_error_code": self.ai_error_code,
+            "ai_message": self.ai_message or self.explanation,
+
         }
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "ColumnMapping":
         return cls(
             source_column=data["source_column"],
+            ai_attempts=data.get('ai_attempts', 0),
+            ai_outcome=data.get('ai_outcome', ''), ai_error_code=data.get('ai_error_code'), ai_message=data.get('ai_message', ''),
             target_table=data.get("target_table"),
             target_column=data.get("target_column"),
             method=data.get("method", METHOD_NONE),
