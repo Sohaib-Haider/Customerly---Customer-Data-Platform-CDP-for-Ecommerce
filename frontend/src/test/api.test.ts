@@ -90,3 +90,36 @@ it('submits automatic segment settings without technical values', () => {
   expect(result.segment_options.clv).toEqual({ enabled: true, update_memberships: true });
   expect(result.segment_options.churn).toEqual({ enabled: true, update_memberships: true });
 });
+
+
+it('uploads one authenticated multipart batch with byte-based progress for each file', async () => {
+  const requests: any[] = [];
+  class Request {
+    upload: any = {}; headers: Record<string, string> = {}; status = 201; responseText = '{"id":"batch"}'; payload: any;
+    onload: any; onerror: any; onabort: any;
+    constructor() { requests.push(this); }
+    open = vi.fn();
+    setRequestHeader(name: string, value: string) { this.headers[name] = value; }
+    send(payload: any) { this.payload = payload; }
+  }
+  vi.stubGlobal('XMLHttpRequest', Request);
+  const form = new FormData(); form.set('source_id', 'source'); form.set('request_key', 'stable-key');
+  form.append('files', new File(['A'.repeat(5000)], 'first.csv'));
+  form.append('files', new File(['B'.repeat(5000)], 'second.csv'));
+  const progress = vi.fn();
+  const pending = new ApiClient('test-token').upload('/api/ingestion/batches/', form, progress);
+  const request = requests[0];
+  expect(request.headers.Authorization).toBe('Bearer test-token');
+  expect(request.headers['Content-Type']).toContain('multipart/form-data; boundary=customerly-');
+  const body = await new Promise<string>(resolve => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.readAsText(request.payload); });
+  expect(body).toContain('name="source_id"\r\n\r\nsource');
+  expect(body).toContain('name="request_key"\r\n\r\nstable-key');
+  expect(body).toContain('filename="first.csv"');
+  request.upload.onprogress({ lengthComputable: true, loaded: body.indexOf('A'.repeat(100)) + 2500 });
+  expect(progress.mock.calls.at(-1)?.[0].map((file: any) => file.percent)).toEqual([50, 0]);
+  request.upload.onload();
+  expect(progress.mock.calls.at(-1)?.[0].map((file: any) => file.percent)).toEqual([100, 100]);
+  request.onload();
+  await expect(pending).resolves.toEqual({ id: 'batch' });
+  expect(requests).toHaveLength(1);
+});

@@ -191,6 +191,13 @@ def clean_rows(file, decisions, assignments, approved_columns):
             continue
         seen.add(key)
         retained.append((index, row))
+    def issue_counts(rows):
+        keys = [tuple(None if blank(row.get(column)) else str(row[column]).strip() for column in sorted(approved_columns)) for row in rows]
+        return {'missing_cells': sum(blank(row.get(column)) for row in rows for column in approved_columns),
+                'whitespace_cells': sum(isinstance(row.get(column), str) and row[column] != row[column].strip() for row in rows for column in approved_columns),
+                'duplicate_rows': len(keys) - len(set(keys))}
+    report['issues_before'] = issue_counts(original)
+    report['issues_after'] = issue_counts([row for _, row in retained])
     report["rows_after"] = len(retained)
     return retained, report
 

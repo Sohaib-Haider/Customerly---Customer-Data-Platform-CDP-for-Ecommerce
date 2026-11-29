@@ -54,7 +54,10 @@ class BatchesView(IngestionView):
         from .serializers import BatchListSerializer
         query = self.validated(BatchListSerializer, request.query_params)
         request_key = query.pop('request_key', None)
+        source_id = query.pop('source_id', None)
         rows = Batch.objects.filter(store_id=request.user.store_id).order_by("-created_at", "id")
+        if source_id is not None:
+            rows = rows.filter(source_id=source_id)
         if request_key is not None:
             rows = rows.filter(request_key=request_key)
         page = rows[query["offset"]:query["offset"] + query["limit"]]
@@ -208,3 +211,11 @@ class ColumnRetryView(IngestionView):
         return Response({'file_id': str(file.id), 'column': data['column'],
                          'mapping': next(row for row in result['mappings'] if row['source_column'] == data['column']),
                          'error': result['llm'].get('error')})
+
+
+class InspectView(IngestionView):
+    def post(self, request, batch_id):
+        from .inspection import inspect_batch
+        data = self.validated(RevisionSerializer, request.data)
+        batch = inspect_batch(request.user, batch_id, **data)
+        return Response(services.batch_detail(batch))

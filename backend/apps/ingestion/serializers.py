@@ -96,6 +96,7 @@ class PageSerializer(StrictSerializer):
 
 
 class BatchListSerializer(PageSerializer):
+    source_id = serializers.UUIDField(required=False)
     request_key = serializers.CharField(max_length=100, required=False)
 
 

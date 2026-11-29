@@ -1,9 +1,9 @@
 import { fireEvent, render, screen, cleanup, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
-import { BatchPage, NewUpload } from '../pages/Uploads';
+import { BatchPage, NewUpload, UploadedFileCards } from '../pages/Uploads';
 
-const { api } = vi.hoisted(() => ({ api: { get: vi.fn(), post: vi.fn() } }));
+const { api } = vi.hoisted(() => ({ api: { get: vi.fn(), post: vi.fn(), upload: vi.fn() } }));
 vi.mock('../connection', () => ({ useConnection: () => ({ api, connected: true }) }));
 vi.mock('../hooks', () => ({ useResource: () => ({ data: { targets: [], sources: [{ id: 'source', namespace: 'shop', name: 'Shop', currency: 'GBP', analytics_profile: 'retail' }] }, error: null, refresh: vi.fn() }) }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); localStorage.clear(); });
@@ -63,4 +63,59 @@ it('requires confirmation before resetting mapping', async () => {
   expect(screen.getByRole('button', { name: 'Reset & start mapping again' })).toBeEnabled();
   expect(screen.queryByText('Mapping is in progress…')).not.toBeInTheDocument();
   expect(api.post).not.toHaveBeenCalled();
+});
+
+
+it('checks issues first and only preprocesses/imports after the second button is clicked', async () => {
+  let current: any = { id: 'batch', status: 'mapped', source_id: 'source', revision: 1, review: {}, report: {},
+    activity: { stage: null }, segmentation: {}, created_at: '2026-11-29', files: [{ id: 'file', name: 'customers.csv', rows: 1, status: 'mapped',
+      document: { source: { columns: ['email'] }, llm: {}, mappings: [{ source_column: 'email', target_table: 'customers', target_column: 'email', method: 'exact', status: 'suggested' }] } }] };
+  api.get.mockImplementation((path: string) => Promise.resolve(path.includes('events/') ? { results: [] } : current));
+  api.post.mockImplementation((path: string) => {
+    if (path.endsWith('review/')) current = { ...current, revision: 2, status: 'reviewed' };
+    if (path.endsWith('inspect/')) current = { ...current, report: { preview_revision: 2, issue_preview: { totals: {}, files: [], notes: [] } } };
+    if (path.endsWith('validate/')) current = { ...current, status: 'validated' };
+    if (path.endsWith('process/')) current = { ...current, status: 'completed', report: { counts: {} } };
+    return Promise.resolve(current);
+  });
+  render(<MemoryRouter initialEntries={['/uploads/batch']}><Routes><Route path="/uploads/:id" element={<BatchPage />} /></Routes></MemoryRouter>);
+  fireEvent.click(await screen.findByRole('button', { name: 'Check data issues' }));
+  await screen.findByRole('heading', { name: 'Data check results' });
+  expect(api.post.mock.calls.map(call => call[0])).toEqual(['/api/ingestion/batches/batch/review/', '/api/ingestion/batches/batch/inspect/']);
+  fireEvent.click(screen.getByRole('button', { name: 'Preprocess & import' }));
+  await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/ingestion/batches/batch/process/', { revision: 2 }));
+});
+
+
+it('browses uploaded CSV cards with search and status filters', () => {
+  const batch = { id: 'batch', source_id: 'source', created_at: '2026-11-29', files: [
+    { id: 'a', name: 'customers.csv', rows: 100, status: 'mapped' },
+    { id: 'b', name: 'orders.csv', rows: 200, status: 'saved' },
+  ] } as any;
+  const download = vi.fn();
+  render(<MemoryRouter><UploadedFileCards batch={batch} onDownload={download} /></MemoryRouter>);
+  expect(screen.getByRole('link', { name: 'Open mapping for customers.csv' })).toHaveAttribute('href', '/sources/source/mapping?batch=batch&file=a');
+  fireEvent.change(screen.getByRole('combobox', { name: 'Filter uploaded files by status' }), { target: { value: 'saved' } });
+  expect(screen.queryByText('customers.csv')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Download orders.csv' }));
+  expect(download).toHaveBeenCalledWith('b', 'orders.csv');
+  fireEvent.change(screen.getByRole('textbox', { name: 'Search uploaded files' }), { target: { value: 'missing' } });
+  expect(screen.getByText('No matching CSV files')).toBeVisible();
+});
+
+
+it('shows a selected CSV uploading with real reported progress and locks its source', async () => {
+  api.upload.mockImplementation((_path: string, _form: FormData, report: Function) => {
+    report([{ loaded: 40, total: 100, percent: 40 }]);
+    return new Promise(() => {});
+  });
+  render(<MemoryRouter initialEntries={['/uploads/new?source=source']}><NewUpload /></MemoryRouter>);
+  fireEvent.change(screen.getByLabelText('Choose CSV files'), { target: { files: [new File(['customer\n001\n'], 'customers.csv', { type: 'text/csv' })] } });
+  expect(screen.getByText(/Ready to upload/)).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Upload files' }));
+  const progress = await screen.findByRole('progressbar', { name: 'Upload progress for customers.csv' });
+  expect(progress).toHaveAttribute('aria-valuenow', '40');
+  expect(screen.getByRole('button', { name: 'Remove customers.csv' })).toBeDisabled();
+  expect(screen.getByLabelText('Source')).toBeDisabled();
+  expect(api.upload).toHaveBeenCalledTimes(1);
 });

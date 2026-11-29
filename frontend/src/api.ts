@@ -46,6 +46,50 @@ export class ApiClient {
   post<T = any>(path: string, body: unknown) {
     return this.request<T>(path, { method: 'POST', body: body instanceof FormData ? body : JSON.stringify(body) });
   }
+  async upload<T = any>(path: string, form: FormData, onProgress: (files: { loaded: number; total: number; percent: number }[]) => void, retried = false): Promise<T> {
+    // Explicit multipart byte ranges let one atomic batch report actual file transfer progress.
+    const boundary = `customerly-${crypto.randomUUID()}`;
+    const parts: BlobPart[] = []; const ranges: { start: number; end: number }[] = []; let offset = 0;
+    const append = (part: string | Blob) => { parts.push(part); offset += typeof part === 'string' ? new TextEncoder().encode(part).length : part.size; };
+    const safe = (value: string) => value.replace(/[\r\n"\\]/g, character => encodeURIComponent(character));
+    for (const [name, value] of form.entries()) {
+      if (typeof value === 'string') {
+        append(`--${boundary}\r\nContent-Disposition: form-data; name="${safe(name)}"\r\n\r\n${value}\r\n`);
+      } else {
+        append(`--${boundary}\r\nContent-Disposition: form-data; name="${safe(name)}"; filename="${safe(value.name)}"\r\nContent-Type: application/octet-stream\r\n\r\n`);
+        const start = offset; append(value); ranges.push({ start, end: offset }); append('\r\n');
+      }
+    }
+    append(`--${boundary}--\r\n`);
+    const payload = new Blob(parts, { type: `multipart/form-data; boundary=${boundary}` });
+    const report = (loaded: number) => onProgress(ranges.map(({ start, end }) => {
+      const total = end - start; const bytes = Math.max(0, Math.min(total, loaded - start));
+      return { loaded: bytes, total, percent: total ? Math.floor(bytes / total * 100) : loaded >= end ? 100 : 0 };
+    }));
+    report(0);
+    const response = await new Promise<{ status: number; text: string }>((resolve, reject) => {
+      const xhr = new XMLHttpRequest(); xhr.open('POST', path);
+      xhr.setRequestHeader('Accept', 'application/json');
+      xhr.setRequestHeader('Content-Type', payload.type);
+      if (this.token) xhr.setRequestHeader('Authorization', `Bearer ${this.token}`);
+      xhr.upload.onprogress = event => { if (event.lengthComputable) report(event.loaded); };
+      xhr.upload.onload = () => report(payload.size);
+      xhr.onload = () => resolve({ status: xhr.status, text: xhr.responseText });
+      xhr.onerror = () => reject(new Error('Upload connection interrupted. Retry using the same files; your upload key prevents duplicate batches.'));
+      xhr.onabort = () => reject(new DOMException('Upload cancelled.', 'AbortError'));
+      xhr.send(payload);
+    });
+    if (response.status === 401 && !retried) {
+      const fresh = this.renew ? await this.renew().catch(() => null) : undefined;
+      if (fresh) return new ApiClient(fresh, this.onExpired).upload<T>(path, form, onProgress, true);
+      if (fresh === undefined) this.onExpired();
+    } else if (response.status === 401) this.onExpired();
+    let body: any;
+    try { body = JSON.parse(response.text); }
+    catch { throw new ApiError(response.status, { detail: `The backend returned a non-JSON response (HTTP ${response.status}) for ${path.split('?')[0]}. Check the Django terminal.` }); }
+    if (response.status < 200 || response.status >= 300) throw new ApiError(response.status, body);
+    return body as T;
+  }
   async download(path: string, filename: string) {
     const response = await fetch(path, { headers: { Authorization: `Bearer ${this.token}` }, cache: 'no-store' });
     if (response.status === 401) this.onExpired();

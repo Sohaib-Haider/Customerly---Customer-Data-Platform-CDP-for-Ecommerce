@@ -53,9 +53,11 @@ it('shows individual files as their mapping documents arrive through polling', a
     { source_column: 'email', target_table: 'customers', target_column: 'email', method: 'exact', status: 'suggested' },
   ] } });
   view.rerender(renderForm(updated));
+  fireEvent.click(screen.getByRole('tab', { name: 'second.csv' }));
   await waitFor(() => expect(screen.getByLabelText('Destination for second.csv email')).toHaveValue('customers.email'));
   const headings = screen.getAllByRole('heading', { level: 2 }).map(heading => heading.textContent).filter(name => name?.endsWith('.csv'));
-  expect(headings).toEqual(['second.csv', 'first.csv']);
+  expect(headings).toEqual(['second.csv']);
+  fireEvent.click(screen.getByRole('tab', { name: 'first.csv' }));
   expect(screen.getByText('Mapping this file now… Results will appear here when it finishes.')).toBeVisible();
 });
 
@@ -99,7 +101,7 @@ it('defaults mapped columns to Import and unmapped columns to Skip with only two
   const skipped = screen.getByLabelText('Decision for one.csv unknown');
   expect(imported).toHaveValue('approved'); expect(skipped).toHaveValue('ignored');
   expect(Array.from(imported.querySelectorAll('option')).map(item => item.textContent)).toEqual(['Import', 'Skip']);
-  fireEvent.click(screen.getByRole('button', { name: 'Import & preprocess' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Check data issues' }));
   expect(submit).toHaveBeenCalled();
   expect(submit.mock.calls[0][0].files[0].reject).toEqual(['unknown']);
 });

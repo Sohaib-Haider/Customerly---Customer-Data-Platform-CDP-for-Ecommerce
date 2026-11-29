@@ -428,3 +428,17 @@ def test_new_import_skips_existing_customers_and_keeps_original_values_and_times
     assert skipped.data['report']['counts'] == {}
     assert skipped.data['report']['skipped_existing'] == {'customers': 1}
     assert skipped.data['report']['affected_customers'] == skipped.data['report']['segment_jobs'] == 0
+
+
+def test_browser_progress_upload_multipart_blob_is_accepted(client):
+    source_id = source(client)
+    boundary = 'customerly-test-boundary'
+    body = (f'--{boundary}\r\nContent-Disposition: form-data; name="source_id"\r\n\r\n{source_id}\r\n'
+            f'--{boundary}\r\nContent-Disposition: form-data; name="request_key"\r\n\r\nprogress-upload\r\n'
+            f'--{boundary}\r\nContent-Disposition: form-data; name="files"; filename="customers.csv"\r\n'
+            'Content-Type: application/octet-stream\r\n\r\ncustomer,email\n001,a@example.com\n\r\n'
+            f'--{boundary}--\r\n').encode()
+    response = client.post('/api/ingestion/batches/', body, content_type=f'multipart/form-data; boundary={boundary}')
+    assert response.status_code == 201, response.data
+    assert response.data['files'][0]['name'] == 'customers.csv'
+    assert response.data['status'] == 'uploaded'
