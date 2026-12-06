@@ -10,7 +10,7 @@ from apps.mapping.models import MappingResult
 from .activity import emit
 from .compiler import read_file
 from .services import (batch_for, canonical_upload, check_revision, writable, Conflict, mapping_checkpoint,
-    mapping_state, progress_for_document, finalize_mapping_progress, MAX_COLUMN_RETRIES)
+    mapping_state, progress_for_document, finalize_mapping_progress, settle_leftover_progress, MAX_COLUMN_RETRIES)
 
 
 def retry_mapping(principal, batch_id, revision, files, failed_only=False):
@@ -68,7 +68,9 @@ def retry_mapping(principal, batch_id, revision, files, failed_only=False):
             raise ValidationError('No retries left for the selected failed fields.' if failed_only
                                   else 'No unapproved fields selected. Approved decisions are protected.')
         token = batch.active_operation_id
-        batch.status, batch.report = 'mapped', {}
+        # The batch only becomes mapped again once every selected file has settled
+        # (see the end of this function); a crash mid-retry must not look finished.
+        batch.status, batch.report = 'mapping', {}
         batch.revision += 1
         batch.save()
     for file, columns in selections:
@@ -113,11 +115,11 @@ def retry_mapping(principal, batch_id, revision, files, failed_only=False):
             document = finalize_mapping_progress(document, progress_for_document(document))
             document['summary'] = MappingResult.from_dict(document).summary()
         except Exception as exc:
-            # Keep the previous document and continue processing the next file.
-            document = {**file.document, 'llm': {**file.document.get('llm', {}),
+            # Restore the previous settled document (checkpoints may have replaced
+            # its progress with this retry's queue) and continue with the next file.
+            document = {**original_document, 'llm': {**original_document.get('llm', {}),
                 'error': f'AI retry could not finish ({type(exc).__name__}); previous mappings were kept.'}}
-            if document.get('mapping_progress'):
-                document['mapping_progress'] = {**document['mapping_progress'], 'active_columns': [], 'state': 'failed'}
+            document = settle_leftover_progress(document) or document
         with transaction.atomic():
             batch = batch_for(principal, batch_id, lock=True)
             if batch.active_operation_id != token:

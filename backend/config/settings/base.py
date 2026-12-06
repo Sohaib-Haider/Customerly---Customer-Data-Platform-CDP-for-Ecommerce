@@ -66,7 +66,12 @@ TEMPLATES = [
 DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 if DATABASE_URL:
     try:
-        database = dj_database_url.parse(DATABASE_URL, conn_max_age=0)
+        # Reuse connections between requests (TLS setup to Supabase is the
+        # costliest part of a small request). Effective with a thread-pool server
+        # such as waitress; Django's runserver opens a new thread per request.
+        database = dj_database_url.parse(
+            DATABASE_URL, conn_max_age=int(os.getenv("DATABASE_CONN_MAX_AGE", "60")),
+            conn_health_checks=True)
     except (ValueError, KeyError):
         raise ImproperlyConfigured("DATABASE_URL must be a valid PostgreSQL connection URL.") from None
     if database["ENGINE"] != "django.db.backends.postgresql":

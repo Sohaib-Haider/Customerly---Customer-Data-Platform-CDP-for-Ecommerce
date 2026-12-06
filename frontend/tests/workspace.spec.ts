@@ -22,6 +22,7 @@ async function backend(page: Page, invalid = false) {
     if (path.endsWith('/review/')) { status = 'reviewed'; revision = 2; return json(batch()); }
     if (path.endsWith('/validate/')) { status = invalid ? 'validation_failed' : 'validated'; validated = !invalid; return json(batch(), invalid ? 422 : 200); }
     if (path.endsWith('/process/')) { processed += 1; expect(validated).toBeTruthy(); status = 'completed'; return json(batch()); }
+    if (path === '/api/ingestion/batches/b1/status/') return json(batch());
     if (path === '/api/ingestion/batches/b1/') return json(batch());
     if (path.startsWith('/api/kpis/')) {
       const key = path.split('/')[3];

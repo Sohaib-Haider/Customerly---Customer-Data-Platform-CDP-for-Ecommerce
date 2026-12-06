@@ -26,12 +26,18 @@ export type MappingUiState = {
   };
 };
 
-export function getUiState(runState: RunState = 'finished', counts: Partial<MappingCounts> = {}): MappingUiState {
+/**
+ * `resumable` comes from the backend (`activity.resumable`), the same rule the
+ * Resume endpoint enforces. When it is omitted (older payloads/tests) the
+ * panel falls back to an interrupted run with pending columns.
+ */
+export function getUiState(runState: RunState = 'finished', counts: Partial<MappingCounts> = {}, resumable?: boolean): MappingUiState {
   const normalized = { ...EMPTY_COUNTS, ...counts };
   const running = runState === 'running';
   const interrupted = runState === 'interrupted';
   const finished = runState === 'finished';
   const failedCount = normalized.failed;
+  const canResume = resumable ?? (interrupted && normalized.pending > 0);
   const retryAll = running
     ? { enabled: false, tooltip: MAPPING_TOOLTIPS.running }
     : interrupted
@@ -43,7 +49,7 @@ export function getUiState(runState: RunState = 'finished', counts: Partial<Mapp
     failedCount,
     pulse: interrupted ? 'amber' : finished && failedCount > 0 ? 'failed' : null,
     moreActionsPulse: finished && failedCount > 0,
-    resume: { visible: interrupted && normalized.pending > 0, primary: interrupted && normalized.pending > 0, pulse: interrupted && normalized.pending > 0 ? 'amber' : null },
+    resume: { visible: canResume, primary: canResume, pulse: canResume ? 'amber' : null },
     retryAll,
     checkIssues: running
       ? { enabled: false, tooltip: MAPPING_TOOLTIPS.running }

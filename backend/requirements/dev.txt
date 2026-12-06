@@ -3,3 +3,6 @@
 # Test runner (apps/mapping/tests).
 pytest>=8.0
 pytest-django>=4.11,<5
+
+# Development server with a reusable thread pool (keeps database connections open).
+waitress>=3.0,<4

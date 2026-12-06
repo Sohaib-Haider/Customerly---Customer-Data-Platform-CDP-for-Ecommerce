@@ -139,8 +139,10 @@ def map_batch(principal, batch_id, revision, use_llm=True, restart=False, resume
         batch = batch_for(principal, batch_id, lock=True)
         check_revision(batch, revision)
         writable(batch)
-        if resume_only and batch.status not in {'mapping', 'mapping_failed'}:
-            raise Conflict('Resume mapping is only available when unfinished columns are waiting.')
+        if resume_only:
+            reconcile_mapping_state(batch)
+            if not resumable_columns(batch):
+                raise Conflict('Mapping is already finished; there is nothing to resume.')
         if not restart and not resume_only and batch.status in {'mapped', 'reviewed', 'validated', 'validation_failed'}:
             return batch  # Starting/resuming is idempotent; explicit AI retry is separate.
         token = batch.active_operation_id
@@ -224,7 +226,8 @@ def review_batch(principal, batch_id, revision, files, segment_options):
         batch = batch_for(principal, batch_id, lock=True)
         check_revision(batch, revision)
         writable(batch)
-        if batch_detail(batch)['activity']['run_state'] != 'finished':
+        reconcile_mapping_state(batch)
+        if mapping_state(batch)['run_state'] != 'finished':
             raise Conflict('Mapping must finish before checking data issues or saving review changes.')
         if batch.status not in {"mapped", "reviewed", "validated", "validation_failed"}:
             raise Conflict("Map all files before reviewing this batch.")
@@ -279,7 +282,8 @@ def validate_batch(principal, batch_id, revision):
         batch = batch_for(principal, batch_id, lock=True)
         check_revision(batch, revision)
         writable(batch)
-        if batch_detail(batch)['activity']['run_state'] != 'finished':
+        reconcile_mapping_state(batch)
+        if mapping_state(batch)['run_state'] != 'finished':
             raise Conflict('Mapping must finish before checking data issues.')
         if not batch.review:
             raise Conflict("Review the mappings and relationships first.")
@@ -362,6 +366,12 @@ def process_batch(principal, batch_id, revision):
 
 MAX_COLUMN_RETRIES = 3
 TERMINAL_FILE_STATUSES = {'mapped', 'reviewed', 'validated', 'validation_failed', 'saved', 'completed', 'segments_pending', 'segments_failed'}
+# Only files in these states can still have columns waiting for a mapping run.
+RESUMABLE_FILE_STATUSES = {'uploaded', 'mapping', 'mapping_failed'}
+# Batch states that claim mapping is complete; they must not coexist with unfinished files.
+SETTLED_BATCH_STATUSES = {'mapping', 'mapped', 'reviewed', 'validated', 'validation_failed'}
+FILE_PASS_MARKER = '__file__'  # whole-file pending work in mapping_file_states
+JOB_STATUSES = ["pending", "completed", "failed", "superseded"]
 
 
 def _mapping_row_failed(row):
@@ -369,17 +379,30 @@ def _mapping_row_failed(row):
     return row.get('ai_outcome') == 'request_failed' or note.startswith(('llm_error:', 'llm_unavailable:'))
 
 
-def mapping_file_states(batch):
+def _row_attempted(row, completed):
+    note = row.get('review_note') or ''
+    return (row.get('source_column') in completed or row.get('ai_attempts', 0) or row.get('target_column')
+            or row.get('target_table') or note.startswith('unsupported_schema:'))
+
+
+def _files(batch, files=None):
+    return files if files is not None else list(batch.files.order_by('id'))
+
+
+def mapping_file_states(batch, files=None):
+    """Per-column state. A file that has finished mapping can never hold queued work.
+
+    ``pending`` and ``running`` only exist in files whose status is still
+    uploaded/mapping/mapping_failed. Leftover queue entries inside a settled
+    file are unresolved, retryable columns (``failed``), never resumable ones.
+    """
     states = []
-    for file in batch.files.order_by('id'):
+    for file in _files(batch, files):
         document = file.document or {}
         progress = document.get('mapping_progress') or {}
         rows = {row.get('source_column'): row for row in document.get('mappings') or []}
         columns = list(dict.fromkeys([*(document.get('source', {}).get('columns') or []), *rows.keys()]))
-        # Uploaded files awaiting their first mapping pass must contribute their
-        # detected headers to the pending queue, even before a mapping document exists.
-        if file.status in {'uploaded', 'mapping', 'mapping_failed'} and not columns:
-            columns = list((document.get('source') or {}).get('columns') or [])
+        open_file = file.status in RESUMABLE_FILE_STATUSES
         active = set(progress.get('active_columns') or [])
         pending = set(progress.get('pending_columns') or [])
         failed = set(progress.get('failed_columns') or [])
@@ -387,18 +410,25 @@ def mapping_file_states(batch):
         column_states = {}
         for name in columns:
             row = rows.get(name) or {}
-            note = row.get('review_note') or ''
-            if name in active:
+            leftover = name in active or name in pending
+            if open_file and name in active:
                 state = 'running'
             elif _mapping_row_failed(row) or name in failed:
                 state = 'failed'
-            elif name in pending:
+            elif open_file and name in pending:
                 state = 'pending'
-            elif name in completed or row.get('ai_attempts', 0) or row.get('target_column') or row.get('target_table') or note.startswith('unsupported_schema:'):
+            elif not open_file and leftover and not (row.get('target_table') or row.get('target_column')):
+                state = 'failed'
+            elif _row_attempted(row, completed) or not open_file:
                 state = 'completed'
             else:
                 state = 'pending'
             column_states[name] = state
+        if file.status in {'mapping', 'mapping_failed'} and not any(
+                state in {'pending', 'running'} for state in column_states.values()):
+            # The file itself still needs a pass (it failed before or after its
+            # columns were settled), so Resume must stay available for it.
+            column_states[FILE_PASS_MARKER] = 'pending'
         states.append({'file': file, 'document': document, 'progress': progress, 'columns': columns, 'column_states': column_states})
     return states
 
@@ -411,33 +441,56 @@ def mapping_counts(batch, file_states=None):
     return counts
 
 
-def mapping_heartbeat_at(batch):
-    last_event_at = batch.events.order_by('-id').values_list('occurred_at', flat=True).first()
-    stamps = [stamp for stamp in (batch.operation_started_at, last_event_at) if stamp]
+def _latest_event(batch):
+    return batch.events.order_by('-id').values('id', 'occurred_at').first()
+
+
+def mapping_heartbeat_at(batch, latest_event=None):
+    if latest_event is None:
+        latest_event = _latest_event(batch) or {}
+    stamps = [stamp for stamp in (batch.operation_started_at, latest_event.get('occurred_at')) if stamp]
     return max(stamps, default=None)
 
 
-def mapping_heartbeat_alive(batch, now=None):
+def mapping_heartbeat_alive(batch, now=None, latest_event=None):
     from datetime import timedelta
     from django.conf import settings
     from django.utils import timezone
     now = now or timezone.now()
-    last_beat = mapping_heartbeat_at(batch)
+    last_beat = mapping_heartbeat_at(batch, latest_event)
     return bool(last_beat and now - last_beat < timedelta(seconds=getattr(settings, 'INGESTION_OPERATION_STALL_SECONDS', 300)))
 
 
-def mapping_state(batch, *, ignore_lease=False):
+def mapping_state(batch, *, ignore_lease=False, files=None, latest_event=None):
+    """The single rule used by the API, Resume, review, preprocessing and retries.
+
+    running      a live mapping lease, or a column active in an unfinished file
+    interrupted  resumable columns are waiting (``resumable`` is true)
+    finished     nothing is queued; Save/Check issues/preprocessing may proceed
+    """
     from django.utils import timezone
-    file_states = mapping_file_states(batch)
+    file_states = mapping_file_states(batch, files)
     counts = mapping_counts(batch, file_states)
-    live_lease = bool(batch.active_operation_id and batch.active_stage == 'mapping' and mapping_heartbeat_alive(batch, timezone.now()))
+    live_lease = bool(batch.active_operation_id and batch.active_stage == 'mapping'
+                      and mapping_heartbeat_alive(batch, timezone.now(), latest_event))
     if counts['running'] or (live_lease and not ignore_lease):
         run_state = 'running'
     elif counts['pending']:
         run_state = 'interrupted'
     else:
         run_state = 'finished'
-    return {'run_state': run_state, 'counts': counts, 'files': file_states}
+    return {'run_state': run_state, 'counts': counts, 'files': file_states,
+            'resumable': run_state == 'interrupted'}
+
+
+def resumable_columns(batch, files=None):
+    """Columns a Resume request would actually process, grouped by file id."""
+    result = {}
+    for item in mapping_file_states(batch, files):
+        names = [name for name, state in item['column_states'].items() if state == 'pending']
+        if names:
+            result[str(item['file'].id)] = names
+    return result
 
 
 def progress_for_document(document):
@@ -474,9 +527,29 @@ def finalize_mapping_progress(document, progress=None):
         'state': 'completed'}}
 
 
-def reconcile_mapping_state(batch):
+def settle_leftover_progress(document):
+    """Finalize queue entries left inside a file that already finished mapping.
+
+    Columns that still hold a target keep it and count as completed; columns
+    without one become retryable ``request_failed`` rows. Returns ``None`` when
+    the document has no leftovers.
+    """
+    progress = (document or {}).get('mapping_progress') or {}
+    leftover = list(dict.fromkeys([*(progress.get('pending_columns') or []), *(progress.get('active_columns') or [])]))
+    if not leftover:
+        return None
+    rows = {row.get('source_column'): row for row in document.get('mappings') or []}
+    unresolved = [name for name in leftover
+                  if not ((rows.get(name) or {}).get('target_table') or (rows.get(name) or {}).get('target_column'))]
+    completed = list(dict.fromkeys([*(progress.get('completed_columns') or []),
+                                    *(name for name in leftover if name not in unresolved)]))
+    return finalize_mapping_progress(document, {**progress, 'pending_columns': unresolved,
+                                                'active_columns': [], 'completed_columns': completed})
+
+
+def _reconcile_stale_lease(batch, latest_event=None):
     from .models import Batch as BatchModel
-    if not batch.active_operation_id or batch.active_stage != 'mapping' or mapping_heartbeat_alive(batch):
+    if not batch.active_operation_id or batch.active_stage != 'mapping' or mapping_heartbeat_alive(batch, latest_event=latest_event):
         return False
     with transaction.atomic():
         locked = BatchModel.objects.select_for_update().get(id=batch.id)
@@ -485,7 +558,7 @@ def reconcile_mapping_state(batch):
         for file in locked.files.select_for_update().order_by('id'):
             document = file.document or {}
             progress = document.get('mapping_progress')
-            if progress:
+            if progress and file.status in RESUMABLE_FILE_STATUSES:
                 active = list(progress.get('active_columns') or [])
                 pending = list(dict.fromkeys([*(progress.get('pending_columns') or []), *active]))
                 completed = [name for name in (progress.get('completed_columns') or []) if name not in active]
@@ -518,39 +591,135 @@ def reconcile_mapping_state(batch):
     return True
 
 
-def batch_detail(batch):
+def _repair_inconsistent_mapping(batch, files=None):
+    """Make file documents, file statuses and the batch status agree.
+
+    * a settled file (mapped or later) with leftover queue entries is finalized;
+    * an unfinished file without a running operation is marked mapping_failed;
+    * a batch claiming to be mapped while a file is unfinished becomes mapping_failed.
+    Nothing runs while any batch operation holds the lease.
+    """
+    from .models import Batch as BatchModel
+    if batch.active_operation_id or batch.status not in SETTLED_BATCH_STATUSES:
+        return False
+    files = _files(batch, files)
+    needs_settle = any(file.status in TERMINAL_FILE_STATUSES and settle_leftover_progress(file.document or {}) is not None
+                       for file in files)
+    unfinished = [file for file in files if file.status in {'mapping', 'mapping_failed'}]
+    stale_status = bool(unfinished) and batch.status != 'mapping_failed'
+    # A dead run can also leave the batch saying "mapping" after every file settled.
+    stuck_running = (batch.status == 'mapping' and bool(files)
+                     and all(file.status in TERMINAL_FILE_STATUSES for file in files))
+    if not needs_settle and not stale_status and not stuck_running:
+        return False
+    with transaction.atomic():
+        locked = BatchModel.objects.select_for_update().get(id=batch.id)
+        if locked.active_operation_id or locked.status not in SETTLED_BATCH_STATUSES:
+            return False
+        settled = []
+        unfinished_names = []
+        for file in locked.files.select_for_update().order_by('id'):
+            if file.status in TERMINAL_FILE_STATUSES:
+                document = settle_leftover_progress(file.document or {})
+                if document is not None:
+                    file.document = document
+                    file.save(update_fields=['document'])
+                    settled.append(file.original_name)
+            elif file.status in {'mapping', 'mapping_failed'}:
+                if file.status == 'mapping':
+                    file.status = 'mapping_failed'
+                    file.save(update_fields=['status'])
+                    canonical_upload(file, locked, 'mapping_failed')
+                unfinished_names.append(file.original_name)
+        if unfinished_names and locked.status != 'mapping_failed':
+            locked.status = 'mapping_failed'
+            locked.save(update_fields=['status', 'updated_at'])
+        elif not unfinished_names and locked.status == 'mapping' and all(
+                file.status in TERMINAL_FILE_STATUSES for file in locked.files.all()):
+            locked.status = 'mapped'
+            locked.save(update_fields=['status', 'updated_at'])
+        if settled:
+            emit(locked, 'mapping', 'mapping.repaired',
+                 'Leftover queued columns in finished files were marked unresolved; retry them or map them manually.',
+                 level='warning', metadata={'files': settled})
+        changed = batch.status != locked.status or bool(settled)
+        batch.status = locked.status
+        batch.updated_at = locked.updated_at
+    return changed
+
+
+def reconcile_mapping_state(batch, files=None, latest_event=None):
+    """Recover a dead mapping lease and repair contradictory mapping records."""
+    changed = _reconcile_stale_lease(batch, latest_event)
+    if changed:
+        files = None
+    changed = _repair_inconsistent_mapping(batch, files) or changed
+    return changed
+
+
+def _activity(batch, files, latest_event, state):
     from datetime import timedelta
     from django.conf import settings
     from django.utils import timezone
-    reconcile_mapping_state(batch)
     now = timezone.now()
     can_resume = bool(batch.active_operation_id and batch.operation_started_at and
         now - batch.operation_started_at >= timedelta(seconds=getattr(settings, 'INGESTION_OPERATION_TIMEOUT_SECONDS', 1800)))
     active_ai_columns = []
-    for file in batch.files.all():
+    for file in files:
         progress = (file.document or {}).get('mapping_progress') or {}
-        if progress.get('active_columns'):
+        if progress.get('active_columns') and file.status in RESUMABLE_FILE_STATUSES:
             active_ai_columns.append({'file_id': str(file.id), 'file_name': file.original_name,
                                       'columns': progress['active_columns']})
     llm_active = bool(active_ai_columns) and bool(batch.active_operation_id) and batch.active_stage == 'mapping' and not can_resume
-    last_event_at = batch.events.order_by("-id").values_list("occurred_at", flat=True).first()
-    last_beat = max((stamp for stamp in (batch.operation_started_at, last_event_at) if stamp), default=None)
+    last_beat = mapping_heartbeat_at(batch, latest_event)
     stalled = bool(batch.active_operation_id and batch.active_stage == 'mapping' and not can_resume and not llm_active and
         last_beat and now - last_beat >= timedelta(seconds=getattr(settings, 'INGESTION_OPERATION_STALL_SECONDS', 300)))
-    state = mapping_state(batch)
-    mapping_counts = state['counts']
-    run_state = state['run_state']
+    return {"run_state": state['run_state'], "counts": state['counts'], "resumable": state['resumable'],
+            "operation_id": str(batch.active_operation_id) if batch.active_operation_id else None,
+            "can_resume": can_resume, "stalled": stalled,
+            "stage": batch.active_stage or None, "started_at": batch.operation_started_at,
+            "llm_active": llm_active, "active_ai_columns": active_ai_columns if llm_active else [],
+            "latest_event_id": latest_event.get('id')}
+
+
+def _load_state(batch):
+    """Load files and the latest event once, reconcile, then compute the mapping state."""
+    files = list(batch.files.order_by('id'))
+    latest_event = _latest_event(batch) or {}
+    if reconcile_mapping_state(batch, files, latest_event):
+        files = list(batch.files.order_by('id'))
+        latest_event = _latest_event(batch) or {}
+    state = mapping_state(batch, files=files, latest_event=latest_event)
+    return files, latest_event, state
+
+
+def _segmentation_counts(batch):
+    from django.db.models import Count
+    counts = dict.fromkeys(JOB_STATUSES, 0)
+    for row in batch.jobs.values('status').annotate(total=Count('id')):
+        if row['status'] in counts:
+            counts[row['status']] = row['total']
+    return counts
+
+
+def batch_detail(batch):
+    files, latest_event, state = _load_state(batch)
     return {"id": str(batch.id), "source_id": str(batch.source_id), "status": batch.status,
             "revision": batch.revision, "uploaded_by": str(batch.uploaded_by),
             "created_at": batch.created_at, "updated_at": batch.updated_at,
-            "activity": {"run_state": run_state, "counts": mapping_counts,
-                         "operation_id": str(batch.active_operation_id) if batch.active_operation_id else None,
-                         "can_resume": can_resume, "stalled": stalled,
-                         "stage": batch.active_stage or None, "started_at": batch.operation_started_at,
-                         "llm_active": llm_active, "active_ai_columns": active_ai_columns if llm_active else [],
-                         "latest_event_id": batch.events.order_by("-id").values_list("id", flat=True).first()},
+            "activity": _activity(batch, files, latest_event, state),
             "review": batch.review, "report": batch.report,
             "files": [{"id": str(file.id), "name": file.original_name, "sha256": file.sha256,
                        "rows": file.row_count, "status": file.status, "document": file.document,
-                       "approved_document": file.approved_document} for file in batch.files.order_by("id")],
-            "segmentation": {status: batch.jobs.filter(status=status).count() for status in ["pending", "completed", "failed", "superseded"]}}
+                       "approved_document": file.approved_document} for file in files],
+            "segmentation": _segmentation_counts(batch)}
+
+
+def batch_status(batch):
+    """Small polling payload: everything the screens watch, without mapping documents."""
+    files, latest_event, state = _load_state(batch)
+    return {"id": str(batch.id), "source_id": str(batch.source_id), "status": batch.status,
+            "revision": batch.revision, "created_at": batch.created_at, "updated_at": batch.updated_at,
+            "activity": _activity(batch, files, latest_event, state),
+            "files": [{"id": str(file.id), "name": file.original_name, "status": file.status} for file in files],
+            "segmentation": _segmentation_counts(batch)}

@@ -75,6 +75,12 @@ class BatchView(IngestionView):
         return Response(services.batch_detail(services.batch_for(request.user, batch_id)))
 
 
+class BatchStatusView(IngestionView):
+    """Lightweight polling endpoint: batch/run state and file statuses, no mapping documents."""
+    def get(self, request, batch_id):
+        return Response(services.batch_status(services.batch_for(request.user, batch_id)))
+
+
 class JobsView(IngestionView):
     def get(self, request, batch_id):
         batch = services.batch_for(request.user, batch_id)

@@ -9,7 +9,7 @@ import { Badge, ConnectionRequired, Empty, ErrorNotice, Loading, Modal, Notice, 
 import { DataIllustration } from '../components/illustrations';
 import { ReviewForm } from './Review';
 import { getUiState } from '../mappingState';
-import type { Activity, Batch, Page, Row, Source } from '../types';
+import type { Activity, Batch, BatchStatus, Page, Row, Source } from '../types';
 
 export function Uploads() {
   const sources = useResource<{ sources: Source[] }>('/api/ingestion/sources/');
@@ -121,7 +121,7 @@ export function BatchPage({ view = 'overview', batchId }: { view?: 'overview' | 
   const { id: routeId } = useParams(); const id = batchId || routeId; const navigate = useNavigate(); const [batchQuery] = useSearchParams(); const { api, connected } = useConnection();
   const [resetOpen, setResetOpen] = useState(false); const [resetEpoch, setResetEpoch] = useState(0); const [reviewEpoch, setReviewEpoch] = useState(0); const [mappingRequest, setMappingRequest] = useState(false); const [retryRequest, setRetryRequest] = useState(false); const resetting = useRef(false);
   const [batch, setBatch] = useState<Batch | null>(null); const [events, setEvents] = useState<Activity[]>([]); const [error, setError] = useState(''); const [busy, setBusy] = useState(false); const [success, setSuccess] = useState(false); const [showJobs, setShowJobs] = useState(false); const [jobOffset, setJobOffset] = useState(0); const [activityOpen, setActivityOpen] = useState(false); const [toast, setToast] = useState('');
-  const sources = useResource<{ sources: Source[] }>('/api/ingestion/sources/'); const jobs = useResource<Page>(showJobs ? `/api/ingestion/batches/${id}/jobs/?limit=25&offset=${jobOffset}` : null);
+  const sources = useResource<{ sources: Source[] }>('/api/ingestion/sources/', 0, { shared: true }); const jobs = useResource<Page>(showJobs ? `/api/ingestion/batches/${id}/jobs/?limit=25&offset=${jobOffset}` : null);
   const cursor = useRef(0); const latest = useRef<Batch | null>(null); const fetching = useRef(false); const mounted = useRef(true); const generation = useRef(0);
   const source = sources.data?.sources.find(item => item.id === batch?.source_id);
   const base = `/api/ingestion/batches/${id}/`;
@@ -140,7 +140,39 @@ export function BatchPage({ view = 'overview', batchId }: { view?: 'overview' | 
   }
   useEffect(() => { mounted.current = true; generation.current += 1; fetching.current = false; setShowJobs(false); setJobOffset(0); setError(''); setBatch(null); setEvents([]); setActivityOpen(false); cursor.current = 0; latest.current = null; if (connected) void refresh(); return () => { mounted.current = false; generation.current += 1; }; }, [id, api, connected]);
   useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(''), 6000); return () => clearTimeout(timer); }, [toast]);
-  useEffect(() => { if (!connected) return; const timer = setInterval(() => { if (busy || mappingRequest || retryRequest || latest.current?.activity?.run_state === 'running' || latest.current?.activity?.stage || latest.current?.status === 'mapping' || latest.current?.status === 'segments_pending') void refresh(); }, 1800); return () => clearInterval(timer); }, [busy, mappingRequest, retryRequest, id, api, connected]);
+  /** Cheap check: fetch the small status payload; reload the full batch only when something changed. */
+  async function poll() {
+    if (fetching.current) return; fetching.current = true; const currentGeneration = generation.current;
+    try {
+      const status = await api.get<BatchStatus>(`${base}status/`);
+      if (!mounted.current || currentGeneration !== generation.current) return;
+      const previous = latest.current;
+      const fileStates = (files: { id: string; status: string }[] = []) => files.map(file => `${file.id}:${file.status}`).join('|');
+      const changed = !previous || previous.status !== status.status || previous.revision !== status.revision
+        || (previous.activity?.latest_event_id ?? null) !== (status.activity?.latest_event_id ?? null)
+        || fileStates(previous.files) !== fileStates(status.files);
+      if (changed) { fetching.current = false; await refresh(); return; }
+      if (JSON.stringify(previous.activity) !== JSON.stringify(status.activity) || JSON.stringify(previous.segmentation) !== JSON.stringify(status.segmentation)) {
+        const merged = { ...previous, activity: status.activity, segmentation: status.segmentation, updated_at: status.updated_at };
+        latest.current = merged; setBatch(merged);
+      }
+    } catch (e) { if (mounted.current && currentGeneration === generation.current) setError((e as Error).message); }
+    finally { if (currentGeneration === generation.current) fetching.current = false; }
+  }
+  const lastCheck = useRef(0);
+  // Poll only while work is actually running, and never while the tab is hidden.
+  useEffect(() => { if (!connected) return; const timer = setInterval(() => {
+    if (document.hidden) return; const current = latest.current; const activity = current?.activity;
+    const working = busy || mappingRequest || retryRequest || activity?.run_state === 'running' || current?.status === 'segments_pending'
+      || (!!activity?.stage && !activity?.can_resume && !activity?.stalled);
+    if (working) { lastCheck.current = Date.now(); void poll(); }
+  }, 2000); return () => clearInterval(timer); }, [busy, mappingRequest, retryRequest, id, api, connected]);
+  // Returning to the tab/window: one silent status check, no reload and no spinner.
+  useEffect(() => { if (!connected) return; const onReturn = () => {
+    if (document.hidden || !latest.current || Date.now() - lastCheck.current < 5000) return;
+    lastCheck.current = Date.now(); void poll();
+  }; document.addEventListener('visibilitychange', onReturn); window.addEventListener('focus', onReturn);
+  return () => { document.removeEventListener('visibilitychange', onReturn); window.removeEventListener('focus', onReturn); }; }, [id, api, connected]);
   function handleFailure(failure: unknown) {
     if (failure instanceof ApiError && failure.status === 409) { setToast(failure.message); setError(''); void refresh(); }
     else setError((failure as Error).message);
@@ -230,7 +262,7 @@ export function BatchPage({ view = 'overview', batchId }: { view?: 'overview' | 
   const interrupted = !!batch?.activity.can_resume || !!batch?.activity.stalled;
   const activeStage = interrupted ? null : batch?.activity.stage;
   const runState = batch?.activity.run_state ?? (interrupted && batch?.activity.stage === 'mapping' ? 'interrupted' : 'finished');
-  const ui = getUiState(runState, batch?.activity.counts);
+  const ui = getUiState(runState, batch?.activity.counts, batch?.activity.resumable);
   const mappingOperationActive = !interrupted && (ui.runState === 'running' || (!!batch?.activity.operation_id && activeStage === 'mapping'));
   const mappingBusy = !!batch?.activity.llm_active;
   const nonMappingOperationActive = !!activeStage && activeStage !== 'mapping';
