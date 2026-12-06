@@ -1,5 +1,5 @@
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { useResource } from '../hooks';
 import { PageHeader, ConnectionRequired, ErrorNotice, Loading, Empty, Pagination } from '../components/ui';
@@ -20,9 +20,20 @@ export function SourceWorkspace({ view }: { view: 'files' | 'mapping' | 'preproc
   const sources = useResource<{ sources: Source[] }>('/api/ingestion/sources/');
   const selectedSource = sourceId || sources.data?.sources[0]?.id;
   const source = sources.data?.sources.find(item => item.id === selectedSource);
-  const batches = useResource<Page>(selectedSource ? `/api/ingestion/batches/?source_id=${selectedSource}&limit=20&offset=${offset}` : null);
+  const batches = useResource<Page<Batch>>(selectedSource ? `/api/ingestion/batches/?source_id=${selectedSource}&limit=20&offset=${offset}` : null);
   const requested = params.get('batch');
   const requestedBatch = useResource<Batch>(requested ? `/api/ingestion/batches/${encodeURIComponent(requested)}/` : null);
+  const mappingActive = !!batches.data?.results?.some((batch: Batch) => ['mapping', 'mapping_failed'].includes(batch.status)) || ['mapping', 'mapping_failed'].includes(requestedBatch.data?.status || '');
+  useEffect(() => {
+    if (!mappingActive) return;
+    const timer = setInterval(() => { batches.refresh(); requestedBatch.refresh(); }, 4000);
+    return () => clearInterval(timer);
+  }, [mappingActive, batches.refresh, requestedBatch.refresh]);
+  useEffect(() => {
+    const onFocus = () => { batches.refresh(); requestedBatch.refresh(); };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [batches.refresh, requestedBatch.refresh]);
   const batchId = requested && requestedBatch.data?.source_id === selectedSource ? requested : batches.data?.results[0]?.id;
   const heading = view === 'mapping' ? 'Mapping history' : view === 'preprocessing' ? 'Preprocessing' : 'Uploaded files';
   const target = (stage: string) => `/sources/${selectedSource}/${stage}${batchId ? `?batch=${batchId}` : ''}`;

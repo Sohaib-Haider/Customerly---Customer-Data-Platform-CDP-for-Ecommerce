@@ -1,6 +1,6 @@
 from django.urls import path
 from .views import RetryMappingView, ColumnRetryView, InspectView
-from .views import (SourcesView, BatchesView, BatchView, MapView, ReviewView,
+from .views import (SourcesView, BatchesView, BatchView, MapView, ResumeMappingView, ReviewView,
                     ValidateView, ProcessView, RetrySegmentsView, DownloadView, JobsView, EventsView)
 
 app_name = "ingestion"
@@ -13,6 +13,7 @@ urlpatterns = [
     path("batches/<uuid:batch_id>/jobs/", JobsView.as_view(), name="jobs"),
     path("batches/<uuid:batch_id>/events/", EventsView.as_view(), name="events"),
     path("batches/<uuid:batch_id>/map/", MapView.as_view(), name="map"),
+    path("batches/<uuid:batch_id>/resume-mapping/", ResumeMappingView.as_view(), name="resume-mapping"),
     path("batches/<uuid:batch_id>/remap/", RetryMappingView.as_view(), name="remap"),
     path("batches/<uuid:batch_id>/review/", ReviewView.as_view(), name="review"),
     path("batches/<uuid:batch_id>/validate/", ValidateView.as_view(), name="validate"),

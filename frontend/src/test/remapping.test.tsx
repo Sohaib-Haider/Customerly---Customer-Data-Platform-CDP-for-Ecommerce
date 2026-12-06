@@ -62,23 +62,40 @@ it('shows individual files as their mapping documents arrive through polling', a
 });
 
 
-it('allows a row request during batch mapping and disables only its own retry', async () => {
+it('blocks mapping actions and row retries while mapping is running', () => {
   const batch = { id: 'batch', revision: 1, review: {}, files: [{ id: 'file', name: 'one.csv', rows: 1, status: 'mapping',
     document: { source: { columns: ['A', 'B'] }, llm: {}, mappings: ['A', 'B'].map(source_column => ({
       source_column, method: 'none', status: 'needs_review', target_table: null, target_column: null,
-    })) } }] } as unknown as Batch;
-  const retryColumn = vi.fn().mockImplementation(() => new Promise(() => {}));
+    })) } }],
+    activity: { run_state: 'running', counts: { pending: 0, running: 1, completed: 0, failed: 0 } },
+  } as unknown as Batch;
+  const retryColumn = vi.fn();
   const retryBatch = vi.fn();
-  render(<ReviewForm batch={batch} busy={true} onSubmit={vi.fn()} onRemap={retryBatch} onRetryColumn={retryColumn} />);
+  render(<ReviewForm batch={batch} busy={false} onSubmit={vi.fn()} onRemap={retryBatch} onRetryColumn={retryColumn} />);
   const a = screen.getByRole('button', { name: 'Retry AI mapping for one.csv A' });
-  const b = screen.getByRole('button', { name: 'Retry AI mapping for one.csv B' });
-  expect(a).toBeEnabled(); expect(b).toBeEnabled();
-  fireEvent.click(a);
-  await waitFor(() => expect(a).toBeDisabled());
-  expect(b).toBeEnabled();
-  fireEvent.click(b);
-  expect(retryColumn.mock.calls).toEqual([['file', 'A'], ['file', 'B']]);
-  expect(retryBatch).not.toHaveBeenCalled();
+  expect(a).toBeDisabled();
+  expect(a).toHaveAttribute('title', 'Wait for mapping to finish');
+  fireEvent.click(screen.getByRole('button', { name: /More actions/ }));
+  expect(screen.getByRole('menuitem', { name: /Retry all failed files/ })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Check data issues' })).toBeDisabled();
+  expect(retryColumn).not.toHaveBeenCalled(); expect(retryBatch).not.toHaveBeenCalled();
+});
+
+
+it('allows column retry only for completed files while interrupted', () => {
+  const batch = { id: 'batch', revision: 1, review: {}, files: [{ id: 'file', name: 'one.csv', rows: 1, status: 'mapped',
+    document: { source: { columns: ['A'] }, llm: {}, mappings: [
+      { source_column: 'A', method: 'none', status: 'needs_review', target_table: null, target_column: null },
+    ] } }],
+    activity: { run_state: 'interrupted', counts: { pending: 1, running: 0, completed: 0, failed: 0 } },
+  } as unknown as Batch;
+  const retryColumn = vi.fn().mockResolvedValue({ mapping: { source_column: 'A', method: 'none', status: 'needs_review', target_table: null, target_column: null }, error: null });
+  render(<ReviewForm batch={batch} busy={false} onSubmit={vi.fn()} onRemap={vi.fn()} onRetryColumn={retryColumn} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Retry AI mapping for one.csv A' }));
+  expect(retryColumn).toHaveBeenCalledWith('file', 'A');
+  fireEvent.click(screen.getByRole('button', { name: /More actions/ }));
+  expect(screen.getByRole('menuitem', { name: /Retry all failed files/ })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Check data issues' })).toBeDisabled();
 });
 
 
@@ -114,10 +131,17 @@ it.each(['all files', 'this file'])('retries only failed columns for %s', async 
       { source_column: 'failed', target_table: null, target_column: null, method: 'none', status: 'needs_review', ai_attempts: 3 },
       { source_column: 'unsupported', target_table: null, target_column: null, method: 'none', status: 'needs_review', ai_attempts: 1, review_note: 'unsupported_schema: no field' },
       { source_column: 'waiting', target_table: null, target_column: null, method: 'none', status: 'needs_review', ai_attempts: 0, review_note: 'pending: not attempted' },
-    ] } }] } as unknown as Batch;
+    ] } }],
+    activity: { run_state: 'finished', counts: { pending: 0, running: 0, completed: 3, failed: 1 } },
+  } as unknown as Batch;
   const remap = vi.fn().mockResolvedValue(batch);
   render(<ReviewForm batch={batch} busy={false} onSubmit={vi.fn()} onRemap={remap} />);
-  fireEvent.click(screen.getByRole('button', { name: `Retry failed mappings — ${scope}` }));
+  if (scope === 'all files') {
+    fireEvent.click(screen.getByRole('button', { name: /More actions/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Retry all failed files/ }));
+  } else {
+    fireEvent.click(screen.getByRole('button', { name: 'Retry failed mappings — this file' }));
+  }
   await waitFor(() => expect(remap).toHaveBeenCalledWith([{ file_id: 'file', columns: ['failed'] }], true));
 });
 

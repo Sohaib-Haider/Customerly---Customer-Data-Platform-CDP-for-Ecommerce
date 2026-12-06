@@ -124,6 +124,7 @@ class ColumnMapping:
     ai_outcome: str = ''
     ai_error_code: int | None = None
     ai_message: str = ''
+    retry_count: int = 0
 
     @property
     def outcome(self):
@@ -167,6 +168,7 @@ class ColumnMapping:
             "ai_outcome": self.outcome,
             "ai_error_code": self.ai_error_code,
             "ai_message": self.ai_message or self.explanation,
+            "retry_count": self.retry_count,
 
         }
 
@@ -176,6 +178,7 @@ class ColumnMapping:
             source_column=data["source_column"],
             ai_attempts=data.get('ai_attempts', 0),
             ai_outcome=data.get('ai_outcome', ''), ai_error_code=data.get('ai_error_code'), ai_message=data.get('ai_message', ''),
+            retry_count=data.get('retry_count', 0),
             target_table=data.get("target_table"),
             target_column=data.get("target_column"),
             method=data.get("method", METHOD_NONE),

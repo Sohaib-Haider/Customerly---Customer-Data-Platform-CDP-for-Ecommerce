@@ -1,7 +1,7 @@
 """Read-only issue scan of reviewed inputs; never runs cleaning or business writes."""
 from django.db import transaction
 from .compiler import read_file, selection, blank
-from .services import batch_for, check_revision, writable, Conflict
+from .services import batch_for, check_revision, writable, Conflict, mapping_state, reconcile_mapping_state
 from .activity import emit
 
 
@@ -10,6 +10,12 @@ def inspect_batch(principal, batch_id, revision):
         batch = batch_for(principal, batch_id, lock=True)
         check_revision(batch, revision)
         writable(batch)
+        reconcile_mapping_state(batch)
+        run_state = mapping_state(batch)['run_state']
+        if run_state == 'running':
+            raise Conflict('Wait for mapping to finish before checking data issues.')
+        if run_state == 'interrupted':
+            raise Conflict('Resume mapping first to finish unfinished columns.')
         if not batch.review or batch.active_operation_id:
             raise Conflict('Finish mapping and review the selected columns before checking data issues.')
         decisions = {str(item['file_id']): item for item in batch.review['files']}
@@ -60,6 +66,10 @@ def inspect_batch(principal, batch_id, revision):
         batch = batch_for(principal, batch_id, lock=True)
         check_revision(batch, revision)
         writable(batch)
+        reconcile_mapping_state(batch)
+        run_state = mapping_state(batch)['run_state']
+        if run_state != 'finished':
+            raise Conflict('Mapping changed while checking data issues; refresh and try again.')
         if batch.active_operation_id:
             raise Conflict('Another operation started; check the current selection again.')
         batch.report = {'issue_preview': summary, 'preview_revision': revision}

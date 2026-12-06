@@ -101,8 +101,29 @@ class EventsView(IngestionView):
 class MapView(IngestionView):
     def post(self, request, batch_id):
         data = self.validated(MapSerializer, request.data)
-        with operation(request.user, batch_id, data["revision"], "mapping"):
+        with operation(request.user, batch_id, data["revision"], "mapping", force=bool(data["restart"])):
             batch = services.map_batch(request.user, batch_id, **data)
+        batch.refresh_from_db()
+        return Response(services.batch_detail(batch))
+
+
+class ResumeMappingView(MapView):
+    """Resume saved mapping checkpoints; completed and failed columns are retained."""
+    def post(self, request, batch_id):
+        from rest_framework import serializers
+        from .serializers import StrictSerializer
+        class Input(StrictSerializer):
+            revision = serializers.IntegerField(min_value=0)
+        data = self.validated(Input, request.data)
+        def guard(batch):
+            services.reconcile_mapping_state(batch)
+            state = services.mapping_state(batch)['run_state']
+            if state == 'running':
+                raise services.Conflict('Wait for mapping to finish before resuming.')
+            if state == 'finished':
+                raise services.Conflict('Mapping is already finished; there is nothing to resume.')
+        with operation(request.user, batch_id, data['revision'], 'mapping', guard=guard):
+            batch = services.map_batch(request.user, batch_id, data['revision'], use_llm=True, restart=False, resume_only=True)
         batch.refresh_from_db()
         return Response(services.batch_detail(batch))
 
@@ -118,7 +139,16 @@ class RetryMappingView(IngestionView):
         from .serializers import RetryMappingSerializer
         from .remapping import retry_mapping
         data = self.validated(RetryMappingSerializer, request.data)
-        with operation(request.user, batch_id, data['revision'], 'mapping'):
+        def guard(batch):
+            services.reconcile_mapping_state(batch)
+            state = services.mapping_state(batch)
+            if state['run_state'] == 'running':
+                raise services.Conflict('Wait for mapping to finish before retrying AI suggestions.')
+            if state['run_state'] == 'interrupted':
+                raise services.Conflict('Resume mapping first to finish unfinished columns.')
+            if data['failed_only'] and not state['counts']['failed']:
+                raise services.Conflict('No failed files right now.')
+        with operation(request.user, batch_id, data['revision'], 'mapping', guard=guard):
             batch = retry_mapping(request.user, batch_id, **data)
         batch.refresh_from_db()
         return Response(services.batch_detail(batch))
@@ -169,8 +199,9 @@ class DownloadView(IngestionView):
 
 
 class ColumnRetryView(IngestionView):
-    """Independent suggestion request; review persists the chosen result later."""
+    """Request a fresh AI suggestion for one column after mapping has finished."""
     def post(self, request, batch_id):
+        from django.db import transaction
         from rest_framework import serializers
         from .serializers import StrictSerializer
         from .compiler import read_file
@@ -185,19 +216,45 @@ class ColumnRetryView(IngestionView):
         data = self.validated(Input, request.data)
         batch = services.batch_for(request.user, batch_id)
         services.writable(batch)
-        if batch.active_stage and batch.active_stage != 'mapping':
+        services.reconcile_mapping_state(batch)
+        state = services.mapping_state(batch)
+        if state['run_state'] == 'running':
+            raise services.Conflict('Wait for mapping to finish.')
+        if batch.active_stage and batch.active_stage not in {'', 'mapping'}:
             raise services.Conflict('Wait for preprocessing or saving to finish.')
         try:
             file = batch.files.get(id=data['file_id'])
         except batch.files.model.DoesNotExist:
             raise serializers.ValidationError('Select a file from this upload.')
-        if data['column'] not in file.document.get('source', {}).get('columns', []):
+        if state['run_state'] == 'interrupted' and file.status not in services.TERMINAL_FILE_STATUSES:
+            raise services.Conflict('Resume mapping first.')
+        if data['column'] not in (file.document or {}).get('source', {}).get('columns', []):
             raise serializers.ValidationError('Select a detected column from this file.')
+        row = next((dict(item) for item in (file.document or {}).get('mappings', [])
+                    if item.get('source_column') == data['column']), None)
+        if row is None:
+            raise serializers.ValidationError('Select a detected column from this file.')
+        with transaction.atomic():
+            locked = services.batch_for(request.user, batch_id, lock=True)
+            locked_file = locked.files.get(id=data['file_id'])
+            document = dict(locked_file.document or {})
+            rows = []
+            retry_count = None
+            for current in document.get('mappings', []):
+                if current.get('source_column') == data['column']:
+                    retry_count = int(current.get('retry_count', 0))
+                    if retry_count >= services.MAX_COLUMN_RETRIES:
+                        raise services.Conflict('No retries left for this column.')
+                    current = {**current, 'retry_count': retry_count + 1}
+                    retry_count += 1
+                rows.append(current)
+            document['mappings'] = rows
+            locked_file.document = document
+            locked_file.save(update_fields=['document'])
         try:
             ai = GeminiColumnClient(manual_retry=True)
         except LLMError:
-            row = next(dict(item) for item in file.document['mappings'] if item['source_column'] == data['column'])
-            row.update(ai_outcome='request_failed', ai_attempts=0, ai_error_code=None,
+            row.update(ai_outcome='request_failed', ai_attempts=0, ai_error_code=None, retry_count=retry_count,
                        ai_message='AI mapping is unavailable. Check the provider configuration and retry.')
             return Response({'file_id': str(file.id), 'column': data['column'], 'mapping': row,
                              'error': row['ai_message']})
@@ -208,9 +265,10 @@ class ColumnRetryView(IngestionView):
                 path.write_bytes(handle.read())
             result = map_csv(path, retry_columns=[data['column']],
                              llm_client=ai).to_dict()
+        mapping = next(item for item in result['mappings'] if item['source_column'] == data['column'])
+        mapping['retry_count'] = retry_count
         return Response({'file_id': str(file.id), 'column': data['column'],
-                         'mapping': next(row for row in result['mappings'] if row['source_column'] == data['column']),
-                         'error': result['llm'].get('error')})
+                         'mapping': mapping, 'error': result['llm'].get('error')})
 
 
 class InspectView(IngestionView):

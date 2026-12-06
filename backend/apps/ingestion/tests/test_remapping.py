@@ -72,29 +72,52 @@ def test_failed_ai_retry_keeps_existing_target(client):
     assert result.data['files'][0]['document']['llm']['error']
 
 
-def test_independent_column_retry_does_not_change_active_batch_or_documents(client):
+def test_column_retry_rejected_while_mapping_is_running(client):
     from apps.ingestion.models import Batch
+    from django.utils import timezone
     body = mapped(client, [('one.csv', 'customer,email,Mystery\n001,a@example.com,123\n')])
     file = body['files'][0]
     batch = Batch.objects.get(id=body['id'])
     batch.active_operation_id = uuid.uuid4()
     batch.active_stage = 'mapping'
+    batch.operation_started_at = timezone.now()
     batch.save()
     operation_id = batch.active_operation_id
-    fresh = deepcopy(file['document'])
-    fresh['llm'] = {'used': True, 'error': None}
-    with patch('apps.mapping.mapper.map_csv', return_value=Mock(to_dict=lambda: fresh)) as run, \
-         patch('apps.mapping.llm.GeminiColumnClient') as ai:
+    with patch('apps.mapping.mapper.map_csv') as run, patch('apps.mapping.llm.GeminiColumnClient') as ai:
         result = client.post(f"/api/ingestion/batches/{body['id']}/retry-column/",
             {'file_id': file['id'], 'column': 'Mystery'}, format='json')
-    assert result.status_code == 200, result.data
-    assert result.data['mapping']['source_column'] == 'Mystery'
-    assert run.call_args.kwargs['retry_columns'] == ['Mystery']
-    ai.assert_called_once_with(manual_retry=True)
+    assert result.status_code == 409
+    run.assert_not_called()
+    ai.assert_not_called()
     batch.refresh_from_db()
     assert batch.active_operation_id == operation_id
-    assert batch.revision == body['revision']
     assert batch.files.get(id=file['id']).document == file['document']
+
+
+def test_column_retry_after_mapping_persists_count_and_stops_after_three(client):
+    from apps.ingestion.models import UploadFile
+    body = mapped(client, [('one.csv', 'customer,email,Mystery\n001,a@example.com,123\n')])
+    file = body['files'][0]
+    fresh = deepcopy(file['document'])
+    fresh['llm'] = {'used': True, 'error': None}
+    for row in fresh['mappings']:
+        if row['source_column'] == 'Mystery':
+            row.update(target_table='customers', target_column='phone_number', method='llm', status='suggested')
+    with patch('apps.mapping.mapper.map_csv', return_value=Mock(to_dict=lambda: fresh)) as run, \
+         patch('apps.mapping.llm.GeminiColumnClient') as ai:
+        for attempt in range(1, 4):
+            result = client.post(f"/api/ingestion/batches/{body['id']}/retry-column/",
+                {'file_id': file['id'], 'column': 'Mystery'}, format='json')
+            assert result.status_code == 200, result.data
+            assert result.data['mapping']['retry_count'] == attempt
+        blocked = client.post(f"/api/ingestion/batches/{body['id']}/retry-column/",
+            {'file_id': file['id'], 'column': 'Mystery'}, format='json')
+    assert blocked.status_code == 409
+    assert blocked.data['detail'].startswith('No retries left')
+    assert run.call_count == 3
+    assert ai.call_count == 3
+    document = UploadFile.objects.get(id=file['id']).document
+    assert next(row for row in document['mappings'] if row['source_column'] == 'Mystery')['retry_count'] == 3
 
 
 def test_independent_column_retry_rejects_unknown_column(client):
@@ -118,6 +141,15 @@ def test_failed_only_retry_filters_successes_unsupported_and_unattempted_columns
             row['review_note'] = 'unsupported_schema: no target'
         if row['source_column'] == 'waiting':
             row.update(ai_attempts=0, review_note='pending: not attempted')
+    for row in document['mappings']:
+        if row['source_column'] == 'customer':
+            row.update(target_table='customers', target_column='source_customer_id', method='exact', ai_outcome='mapped')
+        if row['source_column'] == 'unsupported':
+            row.update(ai_outcome='no_schema_match')
+        if row['source_column'] == 'waiting':
+            row.update(ai_outcome='not_run')
+        if row['source_column'] == 'failed':
+            row.update(ai_outcome='request_failed')
     UploadFile.objects.filter(id=file['id']).update(document=document)
     fresh = deepcopy(document)
     fresh['llm'] = {'used': True, 'error': None}

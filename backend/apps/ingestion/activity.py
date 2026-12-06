@@ -12,13 +12,23 @@ from .models import ActivityEvent, Batch
 SAVED = {"saved", "completed", "segments_pending", "segments_failed"}
 
 
+def llm_requests_active(batch):
+    return any(((file.document or {}).get('mapping_progress') or {}).get('active_columns')
+               for file in batch.files.all())
+
+
+def mapping_progressed(batch):
+    return any(((file.document or {}).get('mapping_progress') or {}).get('completed_columns')
+               for file in batch.files.all())
+
+
 def emit(batch, stage, code, message, *, level="info", metadata=None, operation_id=None):
     return ActivityEvent.objects.create(batch=batch, stage=stage, code=code, message=message,
         level=level, metadata=metadata or {}, operation_id=operation_id or batch.active_operation_id)
 
 
 @contextmanager
-def operation(principal, batch_id, revision, stage):
+def operation(principal, batch_id, revision, stage, *, guard=None, force=False):
     """Commit a visible start before the long action, then a durable outcome.
 
     A lease prevents two HTTP actions claiming the same batch. A crashed
@@ -30,6 +40,8 @@ def operation(principal, batch_id, revision, stage):
     with transaction.atomic():
         batch = batch_for(principal, batch_id, lock=True)
         check_revision(batch, revision)
+        if guard is not None:
+            guard(batch)
         saved_replay = stage == "saving" and batch.status in SAVED
         if not saved_replay:
             writable(batch)
@@ -39,10 +51,21 @@ def operation(principal, batch_id, revision, stage):
                 raise Conflict("Validate the current review before saving.")
             now = timezone.now()
             timeout = timedelta(seconds=getattr(settings, "INGESTION_OPERATION_TIMEOUT_SECONDS", 1800))
+            stall = timedelta(seconds=getattr(settings, "INGESTION_OPERATION_STALL_SECONDS", 300))
             if batch.active_operation_id:
-                if batch.operation_started_at and now - batch.operation_started_at < timeout:
+                lease_age = now - batch.operation_started_at if batch.operation_started_at else timedelta.max
+                mapping_can_yield = (batch.active_stage == 'mapping' and stage == 'mapping'
+                    and not llm_requests_active(batch) and (mapping_progressed(batch) or lease_age >= stall))
+                if force:
+                    emit(batch, batch.active_stage, "operation.cancelled",
+                         "The active operation was cancelled so mapping could be reset and started again.",
+                         level="warning")
+                elif not mapping_can_yield and batch.operation_started_at and now - batch.operation_started_at < timeout:
                     raise Conflict("A batch operation is already running. Poll its events before retrying.")
-                emit(batch, batch.active_stage, "operation.interrupted", "The previous operation did not finish; a new attempt is starting.", level="warning")
+                else:
+                    message = ("Mapping paused between AI request groups; the new mapping action is taking over."
+                               if mapping_can_yield else "The previous operation did not finish; a new attempt is starting.")
+                    emit(batch, batch.active_stage, "operation.interrupted", message, level="warning")
             token = uuid.uuid4()
             batch.active_operation_id, batch.active_stage, batch.operation_started_at = token, stage, now
             batch.save(update_fields=["active_operation_id", "active_stage", "operation_started_at"])

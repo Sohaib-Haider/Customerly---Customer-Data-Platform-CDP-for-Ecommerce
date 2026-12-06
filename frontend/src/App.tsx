@@ -1,6 +1,6 @@
 import { Fragment, Component, useState, type ErrorInfo, type ReactNode } from 'react';
 import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowRight, Bell, ChartNoAxesCombined, ChevronRight, CircleHelp, CloudUpload, Database, LayoutDashboard, Menu, PlugZap, Search, Settings2, ShieldCheck, Sparkles, Users, UsersRound, X } from 'lucide-react';
+import { ArrowRight, Bell, ChartNoAxesCombined, ChevronRight, CircleHelp, CloudUpload, Database, LayoutDashboard, Menu, PlugZap, Search, Settings2, ShieldCheck, Sparkles, Users, UsersRound, X, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { ConnectionProvider, useConnection } from './connection';
 import { AuthProvider, useAuth } from './auth';
 import { AuthScreens, LINK_PATHS } from './pages/Auth';
@@ -34,7 +34,7 @@ function Notifications({ close }: { close: () => void }) {
 }
 
 function Shell() {
-  const connection = useConnection(); const auth = useAuth(); const location = useLocation(); const navigate = useNavigate(); const [mobile, setMobile] = useState(false); const [search, setSearch] = useState(''); const [notifications, setNotifications] = useState(false); const [help, setHelp] = useState(false);
+  const connection = useConnection(); const auth = useAuth(); const location = useLocation(); const navigate = useNavigate(); const [mobile, setMobile] = useState(false); const [sidebarCollapsed, setSidebarCollapsed] = useState(false); const [search, setSearch] = useState(''); const [notifications, setNotifications] = useState(false); const [help, setHelp] = useState(false);
   const sourceMatch = location.pathname.match(/^\/sources\/([^/]+)\//);
   const sourceBase = sourceMatch ? `/sources/${sourceMatch[1]}` : null;
   const section = location.pathname.includes('/mapping') ? 'Mapping history' : location.pathname.includes('preprocessing') ? 'Preprocessing' : location.pathname.startsWith('/sources') || location.pathname.startsWith('/uploads') ? 'Sources' : location.pathname.startsWith('/customers') ? 'Customers' : location.pathname.startsWith('/audiences') ? 'Audiences' : location.pathname.startsWith('/metrics') ? 'Metrics' : location.pathname.startsWith('/profile') ? 'Profile' : 'Overview';

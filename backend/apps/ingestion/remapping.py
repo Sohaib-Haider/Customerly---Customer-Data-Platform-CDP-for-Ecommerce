@@ -9,7 +9,8 @@ from apps.mapping.mapper import map_csv
 from apps.mapping.models import MappingResult
 from .activity import emit
 from .compiler import read_file
-from .services import batch_for, canonical_upload, check_revision, writable, Conflict, mapping_checkpoint
+from .services import (batch_for, canonical_upload, check_revision, writable, Conflict, mapping_checkpoint,
+    mapping_state, progress_for_document, finalize_mapping_progress, MAX_COLUMN_RETRIES)
 
 
 def retry_mapping(principal, batch_id, revision, files, failed_only=False):
@@ -17,6 +18,12 @@ def retry_mapping(principal, batch_id, revision, files, failed_only=False):
         batch = batch_for(principal, batch_id, lock=True)
         check_revision(batch, revision)
         writable(batch)
+        state = mapping_state(batch, ignore_lease=True)
+        if state['run_state'] != 'finished':
+            raise Conflict('Wait for mapping to finish before retrying AI suggestions.'
+                           if state['run_state'] == 'running' else 'Resume mapping first to finish unfinished columns.')
+        if failed_only and not state['counts']['failed']:
+            raise Conflict('No failed files right now.')
         if batch.status not in {'mapped', 'reviewed', 'validated', 'validation_failed', 'mapping_failed'}:
             raise Conflict('Map uploaded files before retrying AI suggestions.')
         uploaded = {str(file.id): file for file in batch.files.all()}
@@ -41,8 +48,14 @@ def retry_mapping(principal, batch_id, revision, files, failed_only=False):
                              or bool(file.document.get('llm', {}).get('error') and not file.document['llm']['error'].startswith('llm_skipped:'))))
                 failures = {row['source_column'] for row in file.document.get('mappings', []) if failed(row)}
                 columns = [name for name in columns if name in failures]
+            exhausted = {row['source_column'] for row in file.document.get('mappings', [])
+                         if int(row.get('retry_count', 0)) >= MAX_COLUMN_RETRIES}
+            columns = [name for name in columns if name not in exhausted]
             saved = next((row for row in batch.review.get('files', []) if str(row['file_id']) == str(file.id)), {})
-            protected = set(saved.get('approve', [])) | set(saved.get('reject', []))
+            # A saved Skip is a review decision, not a reason to hide a failed
+            # AI retry. Keep approved/manual targets protected, but allow a
+            # request_failed column to be retried even when it was skipped.
+            protected = set(saved.get('approve', []))
             protected.update(row['source_column'] for row in saved.get('set_targets', []))
             if saved.get('approve_suggested') or saved.get('approve_exact'):
                 protected.update(row['source_column'] for row in file.document['mappings']
@@ -52,15 +65,20 @@ def retry_mapping(principal, batch_id, revision, files, failed_only=False):
             if columns:
                 selections.append((file, columns))
         if not selections:
-            raise ValidationError('No unapproved fields selected. Approved decisions are protected.')
+            raise ValidationError('No retries left for the selected failed fields.' if failed_only
+                                  else 'No unapproved fields selected. Approved decisions are protected.')
         token = batch.active_operation_id
         batch.status, batch.report = 'mapped', {}
         batch.revision += 1
         batch.save()
     for file, columns in selections:
         original_document = file.document
+        previous_retries = {row['source_column']: int(row.get('retry_count', 0))
+                            for row in original_document.get('mappings', [])}
+        def retried(row):
+            return {**row, 'retry_count': previous_retries.get(row['source_column'], 0) + 1}
         def checkpoint_retry(document):
-            replacements = {row['source_column']: row for row in document['mappings']
+            replacements = {row['source_column']: retried(row) for row in document['mappings']
                             if row['source_column'] in columns and row.get('ai_attempts', 0) > 0}
             merged = []
             for row in original_document['mappings']:
@@ -85,20 +103,21 @@ def retry_mapping(principal, batch_id, revision, files, failed_only=False):
                     path.write_bytes(handle.read())
                 fresh = map_csv(path, use_llm=True, retry_columns=columns,
                     progress_callback=checkpoint_retry).to_dict()
-            replacements = {row['source_column']: row for row in fresh['mappings'] if row['source_column'] in columns}
+            replacements = {row['source_column']: retried(row) for row in fresh['mappings'] if row['source_column'] in columns}
             old = original_document
             merged = []
             for row in old['mappings']:
                 replacement = replacements.get(row['source_column'])
                 merged.append(replacement if replacement and (replacement.get('target_column') or not row.get('target_column')) else row)
             document = {**old, 'mappings': merged, 'llm': fresh['llm'], 'generated_at': fresh.get('generated_at')}
-            if file.document.get('mapping_progress'):
-                document['mapping_progress'] = file.document['mapping_progress']
+            document = finalize_mapping_progress(document, progress_for_document(document))
             document['summary'] = MappingResult.from_dict(document).summary()
         except Exception as exc:
             # Keep the previous document and continue processing the next file.
             document = {**file.document, 'llm': {**file.document.get('llm', {}),
                 'error': f'AI retry could not finish ({type(exc).__name__}); previous mappings were kept.'}}
+            if document.get('mapping_progress'):
+                document['mapping_progress'] = {**document['mapping_progress'], 'active_columns': [], 'state': 'failed'}
         with transaction.atomic():
             batch = batch_for(principal, batch_id, lock=True)
             if batch.active_operation_id != token:

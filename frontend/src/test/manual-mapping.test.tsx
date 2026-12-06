@@ -24,7 +24,7 @@ it('resumes an existing upload without posting its CSVs or starting mapping', as
 
 it('does not automatically map on opening or remounting even with old navigation state', async () => {
   const batch = { id: 'batch', status: 'uploaded', revision: 0, files: [], report: {},
-    activity: { stage: null }, segmentation: {}, created_at: '2026-11-28' };
+    activity: { stage: null, run_state: 'finished', counts: { pending: 0, running: 0, completed: 0, failed: 0 } }, segmentation: {}, created_at: '2026-11-28' };
   api.get.mockImplementation((path: string) => Promise.resolve(path.includes('events/') ? { results: [] } : batch));
   api.post.mockImplementation(() => new Promise(() => {}));
   const mount = () => render(<MemoryRouter initialEntries={[{ pathname: '/uploads/batch', state: { startMapping: true } }]}><Routes><Route path="/uploads/:id" element={<BatchPage />} /></Routes></MemoryRouter>);
@@ -41,11 +41,12 @@ it('does not automatically map on opening or remounting even with old navigation
 
 it('requires confirmation before resetting mapping', async () => {
   const batch = { id: 'batch', status: 'mapped', revision: 3, files: [], review: {}, report: {},
-    activity: { stage: null }, segmentation: {}, created_at: '2026-11-28' };
+    activity: { stage: null, run_state: 'finished', counts: { pending: 0, running: 0, completed: 0, failed: 0 } }, segmentation: {}, created_at: '2026-11-28' };
   api.get.mockImplementation((path: string) => Promise.resolve(path.includes('events/') ? { results: [] } : batch));
   api.post.mockImplementation(() => new Promise(() => {}));
   render(<MemoryRouter initialEntries={['/uploads/batch']}><Routes><Route path="/uploads/:id" element={<BatchPage />} /></Routes></MemoryRouter>);
-  fireEvent.click(await screen.findByRole('button', { name: 'Reset & start mapping again' }));
+  fireEvent.click(await screen.findByRole('button', { name: /More actions/ }));
+  fireEvent.click(screen.getByRole('menuitem', { name: /Reset all mapping/ }));
   expect(api.post).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('dialog').querySelector('button.button.primary')!);
   await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/ingestion/batches/batch/map/', {
@@ -55,20 +56,23 @@ it('requires confirmation before resetting mapping', async () => {
 
  it('shows interrupted mapping with resume and reset, without a running indicator or automatic request', async () => {
   const batch = { id: 'batch', status: 'mapped', revision: 3, files: [], review: {}, report: {},
-    activity: { stage: 'mapping', can_resume: true }, segmentation: {}, created_at: '2026-11-28' };
+    activity: { stage: 'mapping', can_resume: true, run_state: 'interrupted', counts: { pending: 1, running: 0, completed: 0, failed: 0 } }, segmentation: {}, created_at: '2026-11-28' };
   api.get.mockImplementation((path: string) => Promise.resolve(path.includes('events/') ? { results: [] } : batch));
   render(<MemoryRouter initialEntries={['/uploads/batch']}><Routes><Route path="/uploads/:id" element={<BatchPage />} /></Routes></MemoryRouter>);
   await screen.findByRole('heading', { name: 'Mapping interrupted' });
   expect(screen.getByRole('button', { name: 'Resume mapping' })).toBeEnabled();
-  expect(screen.getByRole('button', { name: 'Reset & start mapping again' })).toBeEnabled();
+  fireEvent.click(screen.getByRole('button', { name: /More actions/ }));
+  expect(screen.getByRole('menuitem', { name: /Reset all mapping/ })).toBeEnabled();
   expect(screen.queryByText('Mapping is in progress…')).not.toBeInTheDocument();
   expect(api.post).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Resume mapping' }));
+  await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/ingestion/batches/batch/resume-mapping/', { revision: 3 }));
 });
 
 
 it('checks issues first and only preprocesses/imports after the second button is clicked', async () => {
   let current: any = { id: 'batch', status: 'mapped', source_id: 'source', revision: 1, review: {}, report: {},
-    activity: { stage: null }, segmentation: {}, created_at: '2026-11-29', files: [{ id: 'file', name: 'customers.csv', rows: 1, status: 'mapped',
+    activity: { stage: null, run_state: 'finished', counts: { pending: 0, running: 0, completed: 0, failed: 0 } }, segmentation: {}, created_at: '2026-11-29', files: [{ id: 'file', name: 'customers.csv', rows: 1, status: 'mapped',
       document: { source: { columns: ['email'] }, llm: {}, mappings: [{ source_column: 'email', target_table: 'customers', target_column: 'email', method: 'exact', status: 'suggested' }] } }] };
   api.get.mockImplementation((path: string) => Promise.resolve(path.includes('events/') ? { results: [] } : current));
   api.post.mockImplementation((path: string) => {
@@ -82,7 +86,9 @@ it('checks issues first and only preprocesses/imports after the second button is
   fireEvent.click(await screen.findByRole('button', { name: 'Check data issues' }));
   await screen.findByRole('heading', { name: 'Data check results' });
   expect(api.post.mock.calls.map(call => call[0])).toEqual(['/api/ingestion/batches/batch/review/', '/api/ingestion/batches/batch/inspect/']);
-  fireEvent.click(screen.getByRole('button', { name: 'Preprocess & import' }));
+  fireEvent.click(screen.getByRole('button', { name: /Run preprocessing/ }));
+  await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/ingestion/batches/batch/validate/', { revision: 2 }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Save to database' }));
   await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/ingestion/batches/batch/process/', { revision: 2 }));
 });
 

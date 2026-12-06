@@ -172,8 +172,18 @@ def map_csv(
         if m.target_table and m.target_column
     }
 
-    def publish(snapshot, info, failed):
+    last_published_document = None
+
+    def publish(snapshot, info, failed, active_columns=None, preserve=False):
+        nonlocal last_published_document
         if progress_callback is None:
+            return
+        if preserve and last_published_document is not None:
+            document = {**last_published_document, 'mapping_progress': {
+                **last_published_document['mapping_progress'], 'active_columns': list(active_columns or []),
+                'state': 'running'}}
+            progress_callback(document)
+            last_published_document = document
             return
         by_name = {item.source_column: item for item in snapshot}
         ordered = [by_name.get(name, ColumnMapping(source_column=name, review_note='pending: not attempted')) for name in profile.columns]
@@ -184,8 +194,10 @@ def map_csv(
             llm_info=dict(info), mappings=ordered).to_dict()
         document['mapping_progress'] = {'completed_columns': finished, 'failed_columns': list(failed),
             'pending_columns': [name for name in profile.columns if name not in finished],
+            'active_columns': list(active_columns or []),
             'state': 'running' if any(name not in finished for name in profile.columns) else 'completed'}
         progress_callback(document)
+        last_published_document = document
 
     if pending:
         _run_llm_stage(
@@ -471,6 +483,10 @@ def _run_llm_stage(
             for group_index, group in enumerate(groups):
                 logger.info('AI mapping: starting group %s with %s concurrent column requests.',
                             group_index + 1, len(group))
+                if on_group:
+                    on_group([*mappings], dict(llm_info), [],
+                             active_columns=[column.source_column for chunk in group for column in chunk],
+                             preserve=True)
                 futures = [pool.submit(client.suggest, chunk, catalog, detection) for chunk in group]
                 # Await every response, including retries, before the next group.
                 # Aggregate in source order so completion timing cannot change results.
@@ -511,7 +527,7 @@ def _run_llm_stage(
                     if failed and not stage_error:
                         stage_error = 'ai_uncertain: some columns still need review after bounded attempts'
                     snapshot_info = {**llm_info, 'error': stage_error}
-                    on_group([*mappings, *checkpoint_rows], snapshot_info, failed)
+                    on_group([*mappings, *checkpoint_rows], snapshot_info, failed, active_columns=[])
                 if stage_error:
                     logger.warning('AI mapping: group %s settled; exhausted columns need review. Continuing to the next group.', group_index + 1)
                 logger.info('AI mapping: group %s completed; next group may start.',
