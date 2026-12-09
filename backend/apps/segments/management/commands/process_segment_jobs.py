@@ -5,6 +5,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import connections
 
 from apps.segments.services.jobs import work_once
+from core.db import set_application_name
 
 
 class Command(BaseCommand):
@@ -13,11 +14,14 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument('--watch', action='store_true')
         parser.add_argument('--workers', type=int, default=2)
-        parser.add_argument('--batch-size', type=int, default=100)
+        parser.add_argument('--batch-size', type=int, default=None)
 
     def handle(self, *args, **options):
+        from apps.segments.services.jobs import default_batch_size
+        options['batch_size'] = options['batch_size'] or default_batch_size()
         if not 1 <= options['workers'] <= 2 or not 1 <= options['batch_size'] <= 200:
             raise CommandError('Use 1–2 workers and a batch size of 1–200.')
+        set_application_name('customerly-segment-worker')
         stopped = threading.Event()
 
         def worker():

@@ -141,14 +141,12 @@ def map_csv(
         resolved, pending_payload = _resolve_deterministic(
             column, kind, catalog, accepted_kinds=detection.tied_kinds
         )
-        if retry is not None:
-            if column not in retry:
-                if resolved is not None:
-                    mappings.append(resolved)
-                continue
-            if resolved is not None and resolved.target_table and resolved.target_column:
-                pending_payload.candidates.append({'target_table': resolved.target_table, 'target_column': resolved.target_column})
-            resolved = None  # Explicit retry asks Gemini, retaining full-file metadata.
+        if retry is not None and column not in retry:
+            if resolved is not None:
+                mappings.append(resolved)
+            continue
+        # A retried column runs the whole pipeline: name rules first, AI only
+        # when the rules cannot settle it.
         if resolved is not None:
             mappings.append(resolved)
         else:
@@ -234,7 +232,7 @@ def map_csv(
 # ---------------------------------------------------------------------------
 # File kinds that own dedicated tables. In these files a column whose only
 # candidates belong to other tables is sent to the LLM rather than forced.
-_SPECIALISED_KINDS = frozenset({"messages", "events", "campaigns", "coupons", "holidays"})
+_SPECIALISED_KINDS = frozenset({"messages", "events", "campaigns", "coupons", "holidays", "promotions"})
 
 
 def _resolve_deterministic(
@@ -476,10 +474,12 @@ def _run_llm_stage(
                   for start in range(0, len(pending), MAX_COLUMNS_PER_PROMPT)]
         retry_first = [chunk for chunk in chunks if chunk[0].source_column in (priority_columns or set())]
         remaining = [chunk for chunk in chunks if chunk[0].source_column not in (priority_columns or set())]
-        groups = ([retry_first] if retry_first else []) + [remaining[start:start + MAX_CONCURRENT_LLM_REQUESTS]
-                  for start in range(0, len(remaining), MAX_CONCURRENT_LLM_REQUESTS)]
+        from .config import llm_parallel
+        parallel = llm_parallel()  # one group of 5 per Gemini key, run side by side
+        groups = ([retry_first] if retry_first else []) + [remaining[start:start + parallel]
+                  for start in range(0, len(remaining), parallel)]
         processed_names = set()
-        with ThreadPoolExecutor(max_workers=MAX_CONCURRENT_LLM_REQUESTS) as pool:
+        with ThreadPoolExecutor(max_workers=parallel) as pool:
             for group_index, group in enumerate(groups):
                 logger.info('AI mapping: starting group %s with %s concurrent column requests.',
                             group_index + 1, len(group))
@@ -578,6 +578,10 @@ def _run_llm_stage(
         annotate(mapping)
 
 
+# products.* targets an event file must not fill -> events column ("" = decided by dtype).
+_EVENT_PRODUCT_DETAILS = {"brand": "brand", "unit_price": "price", "category": "", "name": ""}
+
+
 def _mapping_from_suggestion(
     pending_column: PendingColumn,
     suggestion: LLMSuggestion | None,
@@ -635,6 +639,26 @@ def _mapping_from_suggestion(
             ),
         )
 
+    # Safety net: an event file's product details belong to the event, not the
+    # products table (several events per product would conflict at import).
+    moved_from = None
+    if detection.effective_kind == "events" and field_.table == "products" and field_.column in _EVENT_PRODUCT_DETAILS:
+        if field_.column == "name":
+            return ColumnMapping(
+                source_column=pending_column.source_column,
+                method="none",
+                status=STATUS_NEEDS_REVIEW,
+                confidence=None,
+                explanation=(suggestion.explanation or "") + " products.name is not filled from an event file; "
+                "choose an events field or Skip.",
+                review_note="ai_uncertain: event files do not fill products.name",
+            )
+        numeric = (pending_column.metadata or {}).get("inferred_dtype") == "integer"
+        column = _EVENT_PRODUCT_DETAILS[field_.column] or ("category_id" if numeric else "category_code")
+        moved = catalog.validate("events", column)
+        if moved is not None:
+            moved_from, field_ = field_.qualified, moved
+
     confidence = max(0.0, min(1.0, float(suggestion.confidence)))
     if confidence < LLM_CONFIDENCE_MIN:
         return ColumnMapping(
@@ -649,13 +673,14 @@ def _mapping_from_suggestion(
             review_note=f"low_confidence: {confidence:.2f} < {LLM_CONFIDENCE_MIN:.2f}",
         )
 
-    # Adopt documented context when the model lands on an alias target.
-    requires = list(field_.requires)
+    # Adopt documented context when the model lands on an alias target. Extra
+    # requirements come only from aliases for this column's own name.
+    requires = list(dict.fromkeys([*field_.requires, *alias_mod.alias_requires(
+        pending_column.source_column, field_.table, field_.column)]))
     decision_note: str | None = None
     alternates: list[AlternateTarget] = []
     entry = alias_mod.alias_index_by_target().get((field_.table, field_.column))
     if entry is not None:
-        requires = list(dict.fromkeys([*requires, *entry.requires]))
         decision_note = entry.decision_note
         for alt in entry.alternates:
             if kind_applicable(detection.effective_kind, alt.kinds):
@@ -672,6 +697,8 @@ def _mapping_from_suggestion(
         suggestion.explanation
         or f"Gemini mapped {pending_column.source_column} to {field_.qualified}."
     )
+    if moved_from:
+        explanation += f" Moved from {moved_from}: in an event file, product details belong to the event."
     if entry is not None:
         explanation += f" Documented: {entry.citation}."
 
@@ -699,6 +726,29 @@ def _mapping_from_suggestion(
 # ---------------------------------------------------------------------------
 # Stage 6: two source columns wanting one target
 # ---------------------------------------------------------------------------
+COLLISION_NOTE = "target_collision:"
+
+
+def flag_document_collisions(document: dict) -> dict:
+    """Re-check a stored mapping document for two columns sharing one target.
+
+    Used after retries merge new rows into a document: clears stale collision
+    notes first, then flags the weaker row of each clash. Row dicts keep every
+    other key unchanged.
+    """
+    rows = [dict(row) for row in document.get("mappings", [])]
+    for row in rows:
+        if (row.get("review_note") or "").startswith(COLLISION_NOTE):
+            row["review_note"] = None
+            if row.get("status") == STATUS_NEEDS_REVIEW and row.get("target_table") and row.get("target_column"):
+                row["status"] = STATUS_SUGGESTED
+    models = [ColumnMapping.from_dict(row) for row in rows]
+    _flag_collisions(models)
+    for row, model in zip(rows, models):
+        row["status"], row["review_note"] = model.status, model.review_note
+    return {**document, "mappings": rows}
+
+
 def _flag_collisions(mappings: list[ColumnMapping]) -> None:
     by_target: dict[tuple[str, str], list[ColumnMapping]] = {}
     for mapping in mappings:
@@ -708,7 +758,7 @@ def _flag_collisions(mappings: list[ColumnMapping]) -> None:
     for group in by_target.values():
         if len(group) < 2:
             continue
-        winner = max(
+        winner = min(  # best method first (exact < alias < llm), then highest confidence
             group,
             key=lambda m: (_METHOD_RANK.get(m.method, 9), -(m.confidence or 0.0)),
         )

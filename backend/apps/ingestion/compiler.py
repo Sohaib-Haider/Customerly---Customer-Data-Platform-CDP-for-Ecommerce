@@ -21,6 +21,7 @@ from apps.mapping.schema_catalog import get_catalog, INGESTIBLE_TABLES
 from apps.preprocessing.pipeline import run_pipeline
 from .storage import storage
 
+OCCURRENCE_TABLES = {"order_items", "events", "coupon_redemptions", "causal_data"}
 NATURAL = {"customers": "source_customer_id", "products": "source_product_id", "orders": "source_order_id",
            "marketing_campaigns": "source_campaign_id", "coupon_campaigns": "source_campaign_id", "message_sends": "source_message_id"}
 ORDER = list(INGESTIBLE_TABLES)
@@ -29,6 +30,13 @@ ORDER.insert(ORDER.index("orders") + 1, "order_items")
 DEFAULTS = {"retail_disc": Decimal(0), "coupon_disc": Decimal(0), "coupon_match_disc": Decimal(0), "other_discount": Decimal(0)}
 FALSE_FIELDS = {"is_opened", "is_clicked", "is_unsubscribed", "is_hard_bounced", "is_soft_bounced", "is_complained", "is_blocked", "is_purchased"}
 CHANNELS = {"email": "email", "sms": "sms", "web_push": "push", "mobile_push": "push", "push": "push", "whatsapp": "whatsapp"}
+# Database work is done in bulk, never one record per round trip. PostgreSQL
+# accepts at most 65,535 parameters per statement, and very large statements
+# risk the database statement_timeout, so keys and rows are sent in chunks.
+LOOKUP_CHUNK = 5000
+INSERT_ROWS = 5000
+MAX_PARAMETERS = 60000
+LOOKUP_COLUMNS = frozenset({"id", "date", *NATURAL.values()})
 
 
 class InvalidBatch(ValidationError):
@@ -182,15 +190,31 @@ def clean_rows(file, decisions, assignments, approved_columns):
                 value = row[column]
                 selected[index][column] = None if pd.isna(value) else str(value)
         report["cleaning"] = cleaning_report
+    # Duplicates: tables with a schema unique key (Group A) merge by that key,
+    # so exact repeats are dropped. Occurrence tables (Group B) are only
+    # de-duplicated on their identity columns; without them repeats are kept.
+    tables = {table for table, _ in assignments}
+    occurrence = sorted(tables & OCCURRENCE_TABLES)
+    identities = decisions.get("identity_columns", {})
+    if occurrence and all(identities.get(table) for table in occurrence):
+        key_columns = sorted({column for table in occurrence for column in identities[table]})
+        mode = "identity"
+    elif occurrence:
+        key_columns, mode = sorted(approved_columns), "keep"
+    else:
+        key_columns, mode = sorted(approved_columns), "exact"
     retained = []
     seen = set()
+    report["possible_duplicates_kept"] = 0
     for index, row in enumerate(selected, start=2):
-        key = tuple((column, row[column]) for column in sorted(approved_columns))
-        if decisions.get("deduplicate") and key in seen:
+        key = tuple((column, row[column]) for column in key_columns)
+        if key in seen and mode != "keep":
             report["removed_duplicate_rows"] += 1
             continue
+        report["possible_duplicates_kept"] += int(key in seen)
         seen.add(key)
         retained.append((index, row))
+    report["duplicate_rule"] = mode
     def issue_counts(rows):
         keys = [tuple(None if blank(row.get(column)) else str(row[column]).strip() for column in sorted(approved_columns)) for row in rows]
         return {'missing_cells': sum(blank(row.get(column)) for row in rows for column in approved_columns),
@@ -199,6 +223,12 @@ def clean_rows(file, decisions, assignments, approved_columns):
     report['issues_before'] = issue_counts(original)
     report['issues_after'] = issue_counts([row for _, row in retained])
     report["rows_after"] = len(retained)
+    cells = lambda rows: max(1, len(rows) * len(approved_columns))
+    report["completeness_before"] = round(1 - report['issues_before']['missing_cells'] / cells(original), 4)
+    report["completeness_after"] = round(1 - report['issues_after']['missing_cells'] / cells(retained), 4)
+    report["trimmed_cells"] = report['issues_before']['whitespace_cells']
+    report["blank_cells"] = report['issues_after']['missing_cells']
+    report["descriptive_columns"] = sorted(descriptive)
     return retained, report
 
 
@@ -287,30 +317,56 @@ def compile_batch(batch, progress=None):
                     records[table][key] = values
     if not any(records.values()):
         fail("The approved fields produced no canonical records; review empty source rows and selected identifiers.")
+    store = str(batch.store_id)
     # Give natural records stable IDs, reusing existing canonical identities.
+    # One bulk lookup per table replaces one query per record.
     for table, collection in records.items():
+        if table == "holidays":
+            continue
+        known = by_natural_key(table, collection.keys(), store) if table in NATURAL else {}
         for key, values in collection.items():
-            if table == "holidays":
-                continue
-            existing_id = None
-            if table in NATURAL:
-                existing = fetch(table, f'"store_id" = %s AND "{NATURAL[table]}" = %s', [str(batch.store_id), key])
-                existing_id = existing[0]["id"] if existing else None
+            existing = known.get(key)
+            existing_id = existing["id"] if existing else None
             values["id"] = str(existing_id) if existing_id else identity(batch.store_id, table, key)
     # Resolve existing identities before validating new records against parents.
     # Existing business rows are reference data for this import, never patches.
+    existing_rows = {}
     for table, collection in records.items():
         if table == 'holidays':
             continue
+        existing_rows[table] = by_id(table, [values['id'] for values in collection.values()])
         for values in collection.values():
-            previous = fetch(table, '"id" = %s', [values['id']])
-            if previous:
-                old = previous[0]
+            old = existing_rows[table].get(values['id'])
+            if old:
                 if old.get('store_id') is not None and str(old['store_id']) != str(batch.store_id):
                     fail('An existing record belongs to another store.')
                 values.clear()
                 values.update({key: str(value) if isinstance(value, uuid.UUID) else value for key, value in old.items()})
                 values['_existing'] = True
+    # Collect every parent this batch links to but does not contain, then load
+    # them with one bulk lookup per parent table.
+    missing = defaultdict(set)
+    for table, collection in records.items():
+        specs = catalog.tables[table]
+        for values in collection.values():
+            if values.get('_existing'):
+                continue
+            for column, value in values.items():
+                referenced = specs[column].fk_reference if column in specs else None
+                if referenced and value is not None and referenced in NATURAL:
+                    lookup = qualified(batch.source, value)
+                    if not records.get(referenced, {}).get(lookup):
+                        missing[referenced].add(lookup)
+    parents = {referenced: by_natural_key(referenced, lookups, store) for referenced, lookups in missing.items()}
+    stored_orders = {str(row["id"]): row for row in parents.get("orders", {}).values()}
+    batch_orders = {}
+    for item in records["orders"].values():
+        batch_orders.setdefault(item["id"], item)
+    holidays = {}
+    if records["holidays"]:
+        dates = [values.get("date") for values in records["holidays"].values()]
+        for row in fetch_many("holidays", "date", dates):
+            holidays.setdefault((str(row["date"]), row["holiday"]), row)
     for table, collection in records.items():
         for key, values in collection.items():
             if values.get('_existing'):
@@ -325,22 +381,24 @@ def compile_batch(batch, progress=None):
                         values[column] = target["id"]
                     else:
                         natural = NATURAL.get(referenced)
-                        existing = fetch(referenced, f'"store_id" = %s AND "{natural}" = %s', [str(batch.store_id), lookup]) if natural else []
+                        existing = parents.get(referenced, {}).get(lookup) if natural else None
                         if not existing:
                             fail("A relationship cannot be resolved in this batch or source/store.", field=f"{table}.{column}")
-                        values[column] = str(existing[0]["id"])
+                        values[column] = str(existing["id"])
             if table == "holidays":
-                existing = fetch(table, '"date" = %s AND "holiday" = %s', [values.get("date"), values.get("holiday")])
+                existing = None
+                if values.get("date") is not None and values.get("holiday") is not None:
+                    existing = holidays.get((str(values["date"]), values["holiday"]))
                 if not existing:
                     fail("Holidays are shared reference data; only existing calendar rows may be referenced.")
-                values["id"] = str(existing[0]["id"])
+                values["id"] = str(existing["id"])
                 continue
             if "store_id" in specs:
                 values["store_id"] = str(batch.store_id)
             if table == "message_sends" and "channel_norm" not in values:
-                fail("Approve an explicit channel_norm calculation for message records.")
-            existing = fetch(table, '"id" = %s', [values["id"]])
-            old = existing[0] if existing else {}
+                fail("Message records need the channel calculation (Normalize channel → message_sends.channel_norm) from the channel column.", field="message_sends.channel_norm")
+            # Already looked up in bulk above; never query the same id twice.
+            old = existing_rows.get(table, {}).get(values["id"]) or {}
             if "updated_at" in specs:
                 values["updated_at"] = now
             for column, spec in specs.items():
@@ -364,8 +422,9 @@ def compile_batch(batch, progress=None):
                     fail("A required canonical field has no value.", field=f"{table}.{column}")
             if table == "order_items":
                 order_id = merged["order_id"]
-                order = next((item for item in records["orders"].values() if item["id"] == order_id), None)
-                order = {**(fetch("orders", '"id" = %s AND "store_id" = %s', [order_id, str(batch.store_id)])[0] if order is None else {}), **(order or {})}
+                order = batch_orders.get(order_id)
+                if order is None:
+                    order = stored_orders.get(order_id) or fetch("orders", '"id" = %s AND "store_id" = %s', [order_id, store])[0]
                 if merged.get("source_timestamp") and merged["source_timestamp"].date().isoformat() != str(order["order_date"]):
                     fail("Order-line and order-header calendar dates disagree.")
             values["_existing"] = bool(old)
@@ -373,7 +432,7 @@ def compile_batch(batch, progress=None):
                 values["_previous_customer_id"] = str(old["customer_id"])
             if table == "order_items" and old.get("order_id") is not None:
                 values["_previous_order_id"] = str(old["order_id"])
-    return records, {"files": reports, "warnings": warnings, "counts": {table: len(items) for table, items in records.items() if items}}
+    return records, {"files": reports, "warnings": warnings, "summary": summarize(reports), "counts": {table: len(items) for table, items in records.items() if items}}
 
 
 def fetch(table, where, params):
@@ -384,25 +443,86 @@ def fetch(table, where, params):
         return [dict(zip(columns, row)) for row in cursor.fetchall()]
 
 
+def fetch_many(table, column, keys, where=None, params=()):
+    """Rows whose ``column`` is any of ``keys``: one query per LOOKUP_CHUNK keys.
+
+    The table and column must be known names; keys and params are always bound
+    parameters, never SQL text. ``where`` is a fixed condition written in code.
+    """
+    assert table in INGESTIBLE_TABLES and column in LOOKUP_COLUMNS
+    keys = list(dict.fromkeys(key for key in keys if key is not None))
+    rows = []
+    for start in range(0, len(keys), LOOKUP_CHUNK):
+        chunk = keys[start:start + LOOKUP_CHUNK]
+        condition = f'"{column}" IN ({", ".join(["%s"] * len(chunk))})'
+        rows.extend(fetch(table, f"{where} AND {condition}" if where else condition, [*params, *chunk]))
+    return rows
+
+
+def by_natural_key(table, keys, store):
+    """{source key: first stored row} for this store, looked up in bulk."""
+    natural = NATURAL[table]
+    found = {}
+    for row in fetch_many(table, natural, keys, '"store_id" = %s', [store]):
+        found.setdefault(row[natural], row)
+    return found
+
+
+def by_id(table, ids):
+    """{id: first stored row}, looked up in bulk."""
+    found = {}
+    for row in fetch_many(table, "id", ids):
+        found.setdefault(str(row["id"]), row)
+    return found
+
+
 def save_records(records):
-    """Insert new identities only; existing rows (including timestamps) stay intact."""
+    """Insert new identities only; existing rows (including timestamps) stay intact.
+
+    Rows are inserted many at a time. ``RETURNING id`` reports exactly which
+    rows were new, so per-record ``_inserted`` and the counts stay exact.
+    """
     def parameter(value):
         return str(value) if connection.vendor == "sqlite" and isinstance(value, Decimal) else value
     inserted, skipped = {}, {}
     for table in ORDER:
         if table == 'holidays':
             continue
+        groups = defaultdict(list)  # records with the same columns share one statement
         for record in records[table].values():
             record['_inserted'] = False
             if record['_existing']:
                 skipped[table] = skipped.get(table, 0) + 1
                 continue
-            values = {key: value for key, value in record.items() if not key.startswith('_')}
-            columns = ', '.join(f'"{key}"' for key in values)
-            with connection.cursor() as cursor:
-                cursor.execute(f'INSERT INTO "{table}" ({columns}) VALUES (' + ', '.join(['%s'] * len(values))
-                    + ') ON CONFLICT ("id") DO NOTHING', [parameter(value) for value in values.values()])
-                record['_inserted'] = cursor.rowcount == 1
-            target = inserted if record['_inserted'] else skipped
-            target[table] = target.get(table, 0) + 1
+            groups[tuple(key for key in record if not key.startswith('_'))].append(record)
+        for columns, group in groups.items():
+            names = ', '.join(f'"{key}"' for key in columns)
+            row_sql = '(' + ', '.join(['%s'] * len(columns)) + ')'
+            size = max(1, min(INSERT_ROWS, MAX_PARAMETERS // len(columns)))
+            for start in range(0, len(group), size):
+                chunk = group[start:start + size]
+                with connection.cursor() as cursor:
+                    cursor.execute(f'INSERT INTO "{table}" ({names}) VALUES ' + ', '.join([row_sql] * len(chunk))
+                        + ' ON CONFLICT ("id") DO NOTHING RETURNING "id"',
+                        [parameter(record[key]) for record in chunk for key in columns])
+                    created = {str(row[0]) for row in cursor.fetchall()}
+                for record in chunk:
+                    record['_inserted'] = str(record['id']) in created
+                    target = inserted if record['_inserted'] else skipped
+                    target[table] = target.get(table, 0) + 1
     return {'counts': inserted, 'skipped_existing': skipped}
+
+
+def summarize(reports):
+    """Before/after totals across files for the preprocessing results view."""
+    used = [item for item in reports.values() if not item.get("skipped")]
+    total = lambda key: sum(item.get(key, 0) or 0 for item in used)
+    def completeness(prefix):
+        cells = sum(item.get("rows_" + prefix, 0) * max(1, len(item.get("protected_columns", [])) + len(item.get("descriptive_columns", []))) for item in used)
+        missing = sum(item.get("issues_" + prefix, {}).get("missing_cells", 0) for item in used)
+        return round(1 - missing / cells, 4) if cells else 1.0
+    return {"rows_in": total("rows_before"), "rows_out": total("rows_after"),
+            "duplicates_removed": total("removed_duplicate_rows"), "possible_duplicates_kept": total("possible_duplicates_kept"),
+            "trimmed_cells": total("trimmed_cells"), "blank_cells": total("blank_cells"),
+            "completeness_before": completeness("before"), "completeness_after": completeness("after"),
+            "files": len(used), "skipped_files": len(reports) - len(used)}

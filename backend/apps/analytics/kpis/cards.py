@@ -71,6 +71,7 @@ class Card:
 
 # Breakdowns offered as filters on cards 1 and 12 (merged KPI cards).
 ORDER_DIMENSIONS = {
+    "day": "o.order_date::date",
     "month": "date_trunc('month', o.order_date)::date",
     "week": "o.week_no",
     "region": "o.region",
@@ -307,6 +308,52 @@ CARDS: list[Card] = [
         WHERE {STORE.format(alias='r')} GROUP BY 1""",
         unavailable={"dnb": "Dunnhumby records only redeemed coupons, not coupons offered, so the rate has no denominator."},
     ),
+    # --------------------------------------------------------------- Customer
+    Card(
+        20, "top_customers_by_revenue", "Top 10 Customers by Revenue", "Customer", TABLE, "currency",
+        ("ret", "dnb"),
+        f"""WITH {CUSTOMER_TOTALS},
+        ranked AS (
+            SELECT source, customer_id, revenue, purchase_orders,
+                   row_number() OVER (PARTITION BY source ORDER BY revenue DESC) AS rank
+            FROM customer_totals WHERE revenue > 0
+        )
+        SELECT r.source, r.rank, r.customer_id::text AS id,
+               split_part(c.source_customer_id, ':', 2) AS customer, c.email,
+               round(r.revenue, 2) AS revenue, r.purchase_orders
+        FROM ranked r JOIN customers c ON c.id = r.customer_id
+        WHERE r.rank <= 10 ORDER BY r.source, r.rank""",
+        unavailable={"cpn": SYNTHETIC_ORDERS},
+        note="Actual net revenue per customer over the observed window; returns are netted in.",
+    ),
+    Card(
+        21, "avg_items_per_order_by_month", "Avg Items per Order by Month", "Order", SERIES, "number",
+        ("ret", "dnb"),
+        f"""WITH {ORDER_TOTALS}
+        SELECT source, date_trunc('month', order_date)::date AS month,
+               round(avg(units), 2) AS avg_units, round(avg(lines), 2) AS avg_lines,
+               count(*) AS purchase_orders
+        FROM order_totals WHERE total > 0 GROUP BY source, month ORDER BY source, month""",
+        unavailable={"cpn": SYNTHETIC_ORDERS},
+        note="Monthly version of Avg Items per Order: units and order lines per purchase order.",
+    ),
+    Card(
+        22, "total_products", "Total Products", "Product", VALUE, "count",
+        ("ret", "dnb", "cpn"),
+        f"""SELECT {ns('p.source_product_id')} AS source, count(*) AS products,
+               count(*) FILTER (WHERE EXISTS (SELECT 1 FROM order_items oi WHERE oi.product_id = p.id)) AS products_sold
+        FROM products p WHERE {STORE.format(alias='p')} GROUP BY 1""",
+        note="Products in the catalogue; products_sold = products with at least one order line.",
+    ),
+    Card(
+        23, "products_sold_by_month", "Products Sold by Month", "Product", SERIES, "count",
+        ("ret", "dnb", "cpn"),
+        f"""SELECT {ns('o.source_order_id')} AS source, date_trunc('month', o.order_date)::date AS month,
+               count(DISTINCT oi.product_id) AS products_sold
+        FROM order_items oi JOIN orders o ON o.id = oi.order_id
+        WHERE {STORE.format(alias='o')} GROUP BY 1, 2 ORDER BY 1, 2""",
+        note="Distinct products with at least one order line in each month.",
+    ),
 ]
 
 BY_ID = {card.id: card for card in CARDS}
@@ -326,7 +373,7 @@ def breakdown_sql(card: Card, dimension: str) -> str:
         return f"""WITH {ORDER_TOTALS.replace('o.region,', f'o.region, {expr} AS dim,')}
         SELECT source, dim AS {dimension}, {measure}
         FROM order_totals WHERE dim IS NOT NULL GROUP BY source, dim
-        ORDER BY source, {"dim" if dimension in ("month", "week") else "3 DESC"}"""
+        ORDER BY source, {"dim" if dimension in ("day", "month", "week") else "3 DESC"}"""
     expr = ITEM_DIMENSIONS[dimension]
     return f"""SELECT {ns('o.source_order_id')} AS source, {expr} AS {dimension},
            round(sum(oi.sales_value), 2) AS revenue

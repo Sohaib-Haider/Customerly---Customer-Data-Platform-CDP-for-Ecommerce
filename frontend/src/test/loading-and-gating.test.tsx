@@ -61,21 +61,21 @@ describe('Resume and action gating', () => {
     expect(getUiState('finished', { failed: 1 }, false).resume.visible).toBe(false);
   });
 
-  it('explains why Save and Check issues are unavailable', async () => {
+  it('shows Save and Discard only after a change, and Continue only when mapping is finished', async () => {
     get.mockImplementation(async (path: string) => path.includes('/api/mapping/targets/') ? targets : {});
     const value = batch({ run_state: 'interrupted', resumable: true, counts: { pending: 1, running: 0, completed: 1, failed: 0 } }, 'mapping_failed');
     const view = render(<ReviewForm batch={value} busy={false} onSubmit={vi.fn()} onSaveReview={vi.fn()} onDiscardReview={vi.fn()} onRemap={vi.fn()}
       uiState={getUiState('interrupted', value.activity.counts, true)} />);
-    expect(screen.getByRole('button', { name: 'Save changes' })).toHaveAttribute('title', MAPPING_TOOLTIPS.interrupted);
-    expect(screen.getByRole('button', { name: /Check/ })).toHaveAttribute('title', MAPPING_TOOLTIPS.interrupted);
-    expect(screen.getByRole('button', { name: 'Discard changes' })).toHaveAttribute('title', 'No unsaved changes');
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Discard' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Continue to preprocessing/ })).not.toBeInTheDocument();
     view.unmount();
 
     const finished = batch();
     render(<ReviewForm batch={finished} busy={false} onSubmit={vi.fn()} onSaveReview={vi.fn()} onDiscardReview={vi.fn()} onRemap={vi.fn()}
       uiState={getUiState('finished', finished.activity.counts, false)} />);
-    expect(screen.getByRole('button', { name: 'Save changes' })).toHaveAttribute('title', 'No unsaved changes');
-    await waitFor(() => expect(screen.getByRole('button', { name: /Check/ })).toBeEnabled());
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: /Continue to preprocessing/ })).toBeEnabled());
   });
 });
 
@@ -122,4 +122,25 @@ describe('BatchPage loading', () => {
     await act(async () => { window.dispatchEvent(new Event('focus')); });
     await waitFor(() => expect(get.mock.calls.some(([path]) => String(path).endsWith('/api/ingestion/batches/batch/'))).toBe(true));
   }, 15000);
+});
+
+describe('saved review corrections', () => {
+  it('shows the saved destination after reload instead of the original suggestion', async () => {
+    get.mockImplementation(async (path: string) => path.includes('/api/mapping/targets/') ? {
+      targets: [['orders', 'week_no'], ['causal_data', 'week_no'], ['causal_data', 'display']].map(([table, column]) => ({ table, column, kind: 'direct', requires: [] })) } : {});
+    const value = batch();
+    value.files = [{ id: 'causal', name: 'causal_data.csv', rows: 1, status: 'reviewed', approved_document: {}, document: { source: { columns: ['WEEK_NO', 'display'], row_count: 1 }, llm: { used: false }, summary: {}, mappings: [
+      { source_column: 'WEEK_NO', target_table: 'orders', target_column: 'week_no', method: 'exact', status: 'suggested', confidence: null, requires: [], explanation: '' },
+      { source_column: 'display', target_table: 'causal_data', target_column: 'display', method: 'exact', status: 'suggested', confidence: null, requires: [], explanation: '' },
+    ] } }] as unknown as Batch['files'];
+    value.review = { files: [{ file_id: 'causal', approve: [], reject: [], bindings: [], calculations: [], identity_columns: {}, deduplicate: false,
+      set_targets: [{ source_column: 'WEEK_NO', target_table: 'causal_data', target_column: 'week_no' }, { source_column: 'display', target_table: 'causal_data', target_column: 'display' }] }] };
+    render(<ReviewForm batch={value} busy={false} onSubmit={vi.fn()} onSaveReview={vi.fn()} onDiscardReview={vi.fn()} onRemap={vi.fn()}
+      uiState={getUiState('finished', value.activity.counts, false)} />);
+    await waitFor(() => expect(screen.getByLabelText('Destination for causal_data.csv WEEK_NO')).toHaveValue('causal_data.week_no'));
+    // Still the saved choice after the document-sync effect has run.
+    await new Promise(done => setTimeout(done, 50));
+    expect(screen.getByLabelText('Destination for causal_data.csv WEEK_NO')).toHaveValue('causal_data.week_no');
+    expect(screen.getByLabelText('Destination for causal_data.csv display')).toHaveValue('causal_data.display');
+  });
 });

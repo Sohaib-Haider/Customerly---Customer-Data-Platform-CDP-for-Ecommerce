@@ -88,13 +88,14 @@ def run_card(conn, card: Card, *, store_id: str | None = None, dimension: str | 
             if declaration is None:
                 continue
             declared_sources[source] = {"name": declaration["name"], "currency": declaration["currency"]}
-            if declaration["template"] not in card.sources and card.key != "total_customers":
-                unsupported[source] = "This source's declared data profile does not support this KPI."
-                continue
             if card.unit == "currency" and declaration["currency"] is None:
                 unsupported[source] = "Source currency has not been verified."
                 continue
         if card.kind == VALUE and not dimension:
+            # Uploaded sources: a card is unavailable only when its value is null.
+            if source not in card.sources and all(value is None for value in row.values()):
+                unsupported[source] = "No data for this source."
+                continue
             results[source] = row
         else:
             results.setdefault(source, []).append(row)

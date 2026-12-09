@@ -27,8 +27,8 @@ needs_db = pytest.mark.skipif(not DB_URL, reason="KPI_TEST_DATABASE_URL not set"
 
 # --------------------------------------------------------------- definitions
 def test_fyp1_has_19_cards_numbered_1_to_19():
-    assert [c.id for c in CARDS] == list(range(1, 20))
-    assert len({c.key for c in CARDS}) == 19
+    assert [c.id for c in CARDS] == list(range(1, 24))
+    assert len({c.key for c in CARDS}) == 23
 
 
 @pytest.mark.parametrize("card", CARDS, ids=lambda c: c.key)

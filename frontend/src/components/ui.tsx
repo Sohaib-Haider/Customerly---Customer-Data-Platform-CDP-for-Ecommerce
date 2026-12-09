@@ -4,8 +4,8 @@ import { Link } from 'react-router-dom';
 import { useConnection } from '../connection';
 import { label } from '../format';
 
-export function PageHeader({ eyebrow, title, description, children }: { eyebrow?: string; title: string; description?: string; children?: ReactNode }) {
-  return <div className="page-heading"><div>{eyebrow && <div className="eyebrow">{eyebrow}</div>}<h1>{title}</h1>{description && <p>{description}</p>}</div><div className="heading-actions">{children}</div></div>;
+export function PageHeader({ title, children }: { eyebrow?: string; title: string; description?: string; children?: ReactNode }) {
+  return <div className="page-heading"><div><h1>{title}</h1></div><div className="heading-actions">{children}</div></div>;
 }
 export function Badge({ children, tone = '' }: { children: ReactNode; tone?: string }) { return <span className={`badge ${tone}`}>{children}</span>; }
 export function Status({ value }: { value: string }) {
@@ -18,7 +18,8 @@ export function ErrorNotice({ error, retry }: { error?: string | null; retry?: (
   return error ? <div className="notice error" role="alert"><AlertCircle size={18} /><div>{error}</div>{retry && <button className="text-button" onClick={retry}>Try again</button>}</div> : null;
 }
 export function Notice({ children }: { children: ReactNode }) { return <div className="notice"><Database size={18} /><div>{children}</div></div>; }
-export function Loading({ text = 'Loading your data…' }: { text?: string }) { return <div className="loading" role="status"><LoaderCircle className="spin" size={22} />{text}</div>; }
+export function Skeleton({ width = '100%', height = 14, round = 6 }: { width?: number | string; height?: number; round?: number }) { return <span className="skel" aria-hidden="true" style={{ width, height, borderRadius: round }} />; }
+export function Loading({ text = 'Loading your data…' }: { text?: string }) { return <div className="loading skel-block" role="status" aria-live="polite"><span className="sr-only">{text}</span><Skeleton width="38%" height={16} /><Skeleton width="92%" /><Skeleton width="84%" /><Skeleton width="70%" /></div>; }
 export function Empty({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
   return <div className="empty"><div className="empty-icon"><Database size={26} /></div><h3>{title}</h3><p>{children}</p>{action}</div>;
 }

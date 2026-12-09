@@ -23,7 +23,6 @@ def definition(key):
 
 
 def describe(store_id, key):
-    from apps.ingestion.models import SegmentJob
     from ..models import PreparationJob
     from .jobs import serialize
     item = definition(key)
@@ -33,17 +32,16 @@ def describe(store_id, key):
     member_count, total = memberships.count(), customers.count()
     predicted, unavailable = predictions.filter(status="predicted").count(), predictions.filter(status="unavailable").count()
     configured = predictions.filter(result__membership_policy__requested=True).exists()
-    pending = SegmentJob.objects.filter(batch__store_id=store_id, segment_key=key, status="pending").count()
     job = PreparationJob.objects.filter(store_id=store_id, segment_key=key).order_by('-created_at').first()
     active = job is not None and job.status in ('queued', 'running')
-    state = ("unregistered" if item is None else "processing" if pending or active else "failed" if job and job.status == 'failed' else "ready" if member_count else
+    state = ("unregistered" if item is None else "processing" if active else "failed" if job and job.status == 'failed' else "ready" if member_count else
              "not_generated" if not predictions.exists() else "unavailable" if unavailable and not predicted else
              "not_configured" if not configured else "empty")
     return {"key": key, "name": DEFINITIONS[key]["name"], "description": DEFINITIONS[key]["description"],
             "registered": item is not None, "id": str(item.id) if item else None, "state": state,
             "member_count": member_count, "total_customers": total, "predicted_count": predicted,
             "unavailable_count": unavailable, "not_scored_count": max(0, total - predicted - unavailable),
-            "membership_configured": configured, "pending_jobs": pending,
+            "membership_configured": configured, "pending_jobs": max(0, job.total - job.processed) if active else 0,
             "preparation": serialize(job) if job else None,
             "last_computed_at": predictions.aggregate(value=Max("computed_at"))["value"],
             "last_membership_at": memberships.aggregate(value=Max("assigned_at"))["value"],

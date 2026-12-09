@@ -78,6 +78,14 @@ if DATABASE_URL:
         raise ImproperlyConfigured("DATABASE_URL must use PostgreSQL for the shared database.")
     database.setdefault("OPTIONS", {}).setdefault("sslmode", "require")
     database["OPTIONS"].setdefault("connect_timeout", 10)
+    # Names each connection in pg_stat_activity (web, worker, ...); see db_connections.
+    database["OPTIONS"].setdefault("application_name", os.getenv("DATABASE_APPLICATION_NAME", "customerly-web"))
+    if str(database.get("PORT") or "") == "6543" or os.getenv("DATABASE_POOLER", "").lower() == "transaction":
+        # Supabase transaction pooler: the pooler owns the connections, so Django
+        # must not keep them, use server-side cursors or prepared statements.
+        database["CONN_MAX_AGE"] = 0
+        database["DISABLE_SERVER_SIDE_CURSORS"] = True
+        database["OPTIONS"]["prepare_threshold"] = None
     DATABASES = {"default": database}
 else:
     # Allows checks and HTTP startup without silently creating a local database.
@@ -129,3 +137,7 @@ LOGGING = {
     "loggers": {"apps.segments": {"handlers": ["segments_console"], "level": "INFO", "propagate": False}},
     "root": {"handlers": ["console"], "level": "INFO"},
 }
+
+
+# Customers per audience-preparation batch (bulk read, score and write; progress saved after each).
+SEGMENT_BATCH_SIZE = min(200, max(50, int(os.getenv("SEGMENT_BATCH_SIZE", "200"))))

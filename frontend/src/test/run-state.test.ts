@@ -46,10 +46,11 @@ describe('getUiState', () => {
     expect(ui.resume.visible).toBe(false);
   });
 
-  it('hides exhausted and high-confidence column retries', () => {
+  it('offers column retry at any confidence with no retry limit', () => {
     const ui = getUiState('finished', { failed: 1 });
-    expect(ui.columnRetry(true, 3)).toMatchObject({ visible: true, enabled: false, tooltip: MAPPING_TOOLTIPS.noRetries });
-    expect(ui.columnRetry(true, 0, 0.9)).toEqual({ visible: false, enabled: false });
+    expect(ui.columnRetry(true, 3)).toEqual({ visible: true, enabled: true });
+    expect(ui.columnRetry(true, 50)).toEqual({ visible: true, enabled: true });
+    expect(ui.columnRetry(true, 0, 0.95)).toEqual({ visible: true, enabled: true });
     expect(ui.columnRetry(true, 0, 0.89)).toEqual({ visible: true, enabled: true });
   });
 });

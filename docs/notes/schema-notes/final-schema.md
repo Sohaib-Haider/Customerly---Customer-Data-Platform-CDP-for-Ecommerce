@@ -305,7 +305,7 @@ This document defines the canonical PostgreSQL schema for the multi-tenant e-com
 | `week_no` | `SMALLINT` | NULL | [S] | Native week number (Dunnhumby: 1–104) |
 | `day_no` | `SMALLINT` | NULL | [S] | Native study day (Dunnhumby: 1–711) |
 | `source_store_id` | `VARCHAR(255)` | NULL | [S] | Source `STORE_ID` (Dunnhumby) — **name Decision Required, see #3** |
-| `region` | `VARCHAR(255)` | NULL | **Decision Required** | Geographic region — required by 2 KPI cards but has no documented source column. See #4 |
+| `region` | `VARCHAR(255)` | NULL | [S] | Geographic region (e.g. retail `Country`). Resolved Decision #4 |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL | [P] | Record creation timestamp |
 
 **Primary Key:** `id`
@@ -329,7 +329,7 @@ This document defines the canonical PostgreSQL schema for the multi-tenant e-com
 >
 > The column is shown here as `source_store_id`, following the `source_*` convention already used for `source_customer_id`, `source_order_id` and `source_product_id` (schema-blueprint.md principle 4). **This rename is a proposal, not an applied decision** — the documented target name is `store_id`.
 >
-> **`region` — Decision Required (#4):** 2 KPI cards require `orders.region` (Revenue by Region, Orders by Region), but no segment mapping assigns any source column to it. The only geographic column in any source is `Country` (Online Retail II), which segments-schema-mapping.md Segment 2 explicitly excludes: *"`Country` — Not needed for this segment (no segment/KPI uses geo)"*. That exclusion contradicts the KPI mapping. Not guessed here.
+> **`region` — Resolved (#4), now [S]:** Previously: 2 KPI cards require `orders.region` (Revenue by Region, Orders by Region), but no segment mapping assigns any source column to it. The only geographic column in any source is `Country` (Online Retail II), which segments-schema-mapping.md Segment 2 explicitly excludes: *"`Country` — Not needed for this segment (no segment/KPI uses geo)"*. That exclusion contradicts the KPI mapping. Not guessed here.
 >
 > **`order_timestamp` — Decision Required (#5):** the "Order Peak Hour" card requires it, but no segment mapping assigns a source column to it (only `order_date` is mapped). Per-source availability of a time component differs. Nullable is the only safe constraint.
 >
@@ -1262,7 +1262,7 @@ The same identifier name is used for two different things. `causal_data` is the 
 
 No segment mapping assigns any source column to `orders.region`. The only geographic field in any documented dataset is `Country` (Online Retail II), and that document explicitly rejects it. The column is retained (2 KPI cards need it) with provenance marked **Decision Required**.
 
-**Decision Required:** the source of region data, or whether `Country` should be promoted to `orders.region` — which would reverse the Segment 2 exclusion.
+**Resolved:** `orders.region` is source data [S]. Retail `Country` (or any region column) maps to it so the two region KPI cards work; missing geography stays NULL. This reverses the Segment 2 exclusion for KPI use only.
 
 ---
 

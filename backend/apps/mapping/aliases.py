@@ -112,6 +112,13 @@ _RAW: dict[str, tuple[AliasTarget, ...]] = {
             ),
         ),
     ),
+    "COUNTRY": _entries(
+        AliasTarget(
+            "orders", "region",
+            "final-schema.md Decision #4 (resolved): retail Country -> orders.region",
+            kinds=frozenset({"transactions", "orders"}),
+        ),
+    ),
     "BASKET_ID": _entries(
         AliasTarget(
             "orders", "source_order_id",
@@ -613,6 +620,34 @@ _RAW: dict[str, tuple[AliasTarget, ...]] = {
             kinds=frozenset({"events"}),
         ),
     ),
+    "category_num": _entries(
+        AliasTarget(
+            "events", "category_id",
+            "segments-schema-mapping.md L49 (web-activity spelling)",
+            kinds=frozenset({"events"}),
+        ),
+    ),
+    "category_number": _entries(
+        AliasTarget(
+            "events", "category_id",
+            "segments-schema-mapping.md L49 (web-activity spelling)",
+            kinds=frozenset({"events"}),
+        ),
+    ),
+    "category_path": _entries(
+        AliasTarget(
+            "events", "category_code",
+            "segments-schema-mapping.md L50 (web-activity spelling)",
+            kinds=frozenset({"events"}),
+        ),
+    ),
+    "category_tree": _entries(
+        AliasTarget(
+            "events", "category_code",
+            "segments-schema-mapping.md L50 (web-activity spelling)",
+            kinds=frozenset({"events"}),
+        ),
+    ),
 
     # --- Churn dataset (source spelling of a schema column) ---------------
     "PreferedOrderCat": _entries(
@@ -642,6 +677,24 @@ def lookup(source_column: str) -> tuple[AliasTarget, ...]:
     return ALIASES.get(normalize(source_column), ())
 
 
+def alias_requires(source_column: str, table: str, column: str) -> tuple[str, ...]:
+    """Extra requirements a documented alias attaches to THIS source column's
+    mapping onto table.column (primary or alternate target).
+
+    Requirements belong to a source spelling (e.g. TRANS_TIME needs DAY to form
+    a timestamp), never to the target itself, so another column mapped onto the
+    same target does not inherit them.
+    """
+    found: list[str] = []
+    for entry in lookup(source_column):
+        if (entry.table, entry.column) == (table, column):
+            found.extend(entry.requires)
+        for alt in entry.alternates:
+            if (alt.table, alt.column) == (table, column):
+                found.extend(alt.requires)
+    return tuple(dict.fromkeys(found))
+
+
 def alias_index_by_target() -> dict[tuple[str, str], AliasTarget]:
     """(table, column) -> first alias entry declaring it as primary target.
 
@@ -669,7 +722,7 @@ TABLE_KINDS: dict[str, frozenset[str]] = {
     "coupon_campaigns": frozenset({"coupons", "campaigns"}),
     "coupon_redemptions": frozenset({"coupons"}),
     "holidays": frozenset({"holidays"}),
-    "causal_data": frozenset({"transactions"}),
+    "causal_data": frozenset({"transactions", "promotions"}),
 }
 
 
@@ -677,6 +730,9 @@ def kind_matches(kind: str, table: str, entry_kinds: frozenset[str] | None) -> b
     """Does this candidate survive filtering under the detected file kind?"""
     if kind == "unknown":
         return True
+    if kind == "promotions":
+        # Promotion files (display/mailer per product, store and week) fill causal_data.
+        return table == "causal_data"
     if entry_kinds is not None:
         return kind in entry_kinds
     return kind in TABLE_KINDS.get(table, frozenset())

@@ -5,7 +5,20 @@ export function number(value: unknown, decimals = 0): string {
   try { const d = new Decimal(String(value)); return d.isFinite() ? d.toFixed(decimals).replace(/\B(?=(\d{3})+(?!\d))/g, ',') : '—'; }
   catch { return String(value); }
 }
-export function money(value: unknown, currency?: string | null) { return `${currency ? `${currency} ` : ''}${number(value, 2)}`; }
+const symbols: Record<string, string> = {};
+export function currencySymbol(currency?: string | null) {
+  if (!currency) return '';
+  const code = currency.toUpperCase();
+  if (!(code in symbols)) {
+    try { symbols[code] = new Intl.NumberFormat('en', { style: 'currency', currency: code, currencyDisplay: 'narrowSymbol' }).formatToParts(0).find(part => part.type === 'currency')?.value || `${code} `; }
+    catch { symbols[code] = `${code} `; }
+  }
+  return symbols[code];
+}
+export function money(value: unknown, currency?: string | null) {
+  const text = number(value, 2); const symbol = currencySymbol(currency);
+  return text.startsWith('-') ? `-${symbol}${text.slice(1)}` : `${symbol}${text}`;
+}
 export function date(value: unknown, withTime = false): string {
   if (!value) return 'Not available';
   const text = String(value);

@@ -1,0 +1,680 @@
+Visit Session,Customer Number,Action Taken,Happened At,Item Code,Brand Viewed,Event Category Number,Event Category Path,Price Viewed
+SESS-008790,CUST-00108,purchase,2026-08-17 18:36:45+00:00,MW-0083,Northcliff,1050,menswear.accessories.socks,24.99
+SESS-008790,CUST-00108,view,2026-08-17 18:39:21+00:00,MW-0047,Marlow Street,1030,menswear.bottoms.trousers,116.99
+SESS-008790,CUST-00108,view,2026-08-17 18:40:08+00:00,MW-0058,Harbor & Finch,1040,menswear.footwear.shoes,195.99
+SESS-008791,CUST-01400,view,2026-07-25 10:27:45+00:00,MW-0070,Northcliff,1040,menswear.footwear.shoes,142.99
+SESS-008792,CUST-00918,view,2026-06-17 16:01:37+00:00,MW-0010,Marlow Street,1000,menswear.tops.sweaters,105.99
+SESS-008792,CUST-00918,cart,2026-06-17 16:03:21+00:00,MW-0010,Marlow Street,1000,menswear.tops.sweaters,105.99
+SESS-008792,CUST-00918,view,2026-06-17 16:06:03+00:00,MW-0038,Harbor & Finch,1020,menswear.accessories.ties,37.99
+SESS-008792,CUST-00918,view,2026-06-17 16:08:02+00:00,MW-0001,Marlow Street,1000,menswear.tops.sweaters,106.99
+SESS-008792,CUST-00918,cart,2026-06-17 16:08:41+00:00,MW-0001,Marlow Street,1000,menswear.tops.sweaters,106.99
+SESS-008792,CUST-00918,purchase,2026-06-17 16:09:03+00:00,MW-0001,Marlow Street,1000,menswear.tops.sweaters,106.99
+SESS-008793,CUST-00249,view,2026-10-29 13:32:39+00:00,MW-0058,Harbor & Finch,1040,menswear.footwear.shoes,195.99
+SESS-008794,CUST-01037,view,2026-12-03 15:36:03+00:00,MW-0086,Marlow Street,1060,menswear.outerwear.jackets,254.99
+SESS-008794,CUST-01037,cart,2026-12-03 15:38:11+00:00,MW-0086,Marlow Street,1060,menswear.outerwear.jackets,254.99
+SESS-008794,CUST-01037,purchase,2026-12-03 15:39:17+00:00,MW-0086,Marlow Street,1060,menswear.outerwear.jackets,254.99
+SESS-008794,CUST-01037,view,2026-12-03 15:41:30+00:00,MW-0055,Marlow Street,1030,menswear.bottoms.trousers,72.99
+SESS-008794,CUST-01037,view,2026-12-03 15:43:00+00:00,MW-0014,Oakline,1000,menswear.tops.sweaters,79.99
+SESS-008795,CUST-00612,view,2026-09-14 10:46:47+00:00,MW-0036,Marlow Street,1020,menswear.accessories.ties,46.99
+SESS-008795,CUST-00612,cart,2026-09-14 10:53:27+00:00,MW-0036,Marlow Street,1020,menswear.accessories.ties,46.99
+SESS-008795,CUST-00612,purchase,2026-09-14 10:54:28+00:00,MW-0036,Marlow Street,1020,menswear.accessories.ties,46.99
+SESS-008795,CUST-00612,view,2026-09-14 10:57:14+00:00,MW-0026,Marlow Street,1010,menswear.tops.shirts,43.99
+SESS-008795,CUST-00612,cart,2026-09-14 11:00:34+00:00,MW-0026,Marlow Street,1010,menswear.tops.shirts,43.99
+SESS-008796,CUST-00442,view,2026-11-24 12:52:00+00:00,MW-0089,Marlow Street,1060,menswear.outerwear.jackets,120.99
+SESS-008796,CUST-00442,cart,2026-11-24 12:57:27+00:00,MW-0089,Marlow Street,1060,menswear.outerwear.jackets,120.99
+SESS-008796,CUST-00442,purchase,2026-11-24 13:00:56+00:00,MW-0089,Marlow Street,1060,menswear.outerwear.jackets,120.99
+SESS-008796,CUST-00442,view,2026-11-24 13:04:23+00:00,MW-0080,Oakline,1050,menswear.accessories.socks,21.99
+SESS-008797,CUST-00180,view,2026-08-07 15:53:20+00:00,MW-0017,Marlow Street,1010,menswear.tops.shirts,78.99
+SESS-008797,CUST-00180,cart,2026-08-07 15:57:13+00:00,MW-0017,Marlow Street,1010,menswear.tops.shirts,78.99
+SESS-008797,CUST-00180,view,2026-08-07 15:59:49+00:00,MW-0066,Greystone Tailoring,1040,menswear.footwear.shoes,159.99
+SESS-008798,CUST-00974,view,2026-08-04 20:28:06+00:00,MW-0010,Marlow Street,1000,menswear.tops.sweaters,105.99
+SESS-008798,CUST-00974,view,2026-08-04 20:29:18+00:00,MW-0072,Marlow Street,1040,menswear.footwear.shoes,102.99
+SESS-008799,CUST-01369,view,2026-10-26 20:43:32+00:00,MW-0002,Harbor & Finch,1000,menswear.tops.sweaters,128.99
+SESS-008799,CUST-01369,view,2026-10-26 20:46:29+00:00,MW-0080,Oakline,1050,menswear.accessories.socks,21.99
+SESS-008800,CUST-01312,view,2026-10-06 15:57:12+00:00,MW-0071,Harbor & Finch,1040,menswear.footwear.shoes,89.99
+SESS-008800,CUST-01312,cart,2026-10-06 16:00:56+00:00,MW-0071,Harbor & Finch,1040,menswear.footwear.shoes,89.99
+SESS-008800,CUST-01312,purchase,2026-10-06 16:03:07+00:00,MW-0071,Harbor & Finch,1040,menswear.footwear.shoes,89.99
+SESS-008800,CUST-01312,view,2026-10-06 16:08:38+00:00,MW-0051,Northcliff,1030,menswear.bottoms.trousers,83.99
+SESS-008800,CUST-01312,cart,2026-10-06 16:09:55+00:00,MW-0051,Northcliff,1030,menswear.bottoms.trousers,83.99
+SESS-008801,CUST-01436,view,2026-08-11 16:54:14+00:00,MW-0043,Harbor & Finch,1030,menswear.bottoms.trousers,47.99
+SESS-008801,CUST-01436,view,2026-08-11 16:57:34+00:00,MW-0001,Marlow Street,1000,menswear.tops.sweaters,106.99
+SESS-008801,CUST-01436,view,2026-08-11 16:59:54+00:00,MW-0014,Oakline,1000,menswear.tops.sweaters,79.99
+SESS-008801,CUST-01436,cart,2026-08-11 17:02:50+00:00,MW-0014,Oakline,1000,menswear.tops.sweaters,79.99
+SESS-008802,CUST-00366,view,2026-09-17 10:39:39+00:00,MW-0073,Northcliff,1050,menswear.accessories.socks,14.99
+SESS-008802,CUST-00366,cart,2026-09-17 10:42:33+00:00,MW-0073,Northcliff,1050,menswear.accessories.socks,14.99
+SESS-008802,CUST-00366,purchase,2026-09-17 10:43:19+00:00,MW-0073,Northcliff,1050,menswear.accessories.socks,14.99
+SESS-008803,CUST-00143,view,2026-07-31 12:38:26+00:00,MW-0066,Greystone Tailoring,1040,menswear.footwear.shoes,159.99
+SESS-008803,CUST-00143,view,2026-07-31 12:39:12+00:00,MW-0019,Greystone Tailoring,1010,menswear.tops.shirts,58.99
+SESS-008803,CUST-00143,cart,2026-07-31 12:42:37+00:00,MW-0019,Greystone Tailoring,1010,menswear.tops.shirts,58.99
+SESS-008804,CUST-01351,view,2026-07-12 15:37:27+00:00,MW-0101,Marlow Street,1070,menswear.accessories.belts,41.99
+SESS-008804,CUST-01351,view,2026-07-12 15:40:44+00:00,MW-0097,Harbor & Finch,1070,menswear.accessories.belts,22.99
+SESS-008804,CUST-01351,cart,2026-07-12 15:45:34+00:00,MW-0097,Harbor & Finch,1070,menswear.accessories.belts,22.99
+SESS-008805,CUST-00186,view,2026-09-23 19:39:58+00:00,MW-0100,Oakline,1070,menswear.accessories.belts,47.99
+SESS-008805,CUST-00186,view,2026-09-23 19:43:37+00:00,MW-0044,Greystone Tailoring,1030,menswear.bottoms.trousers,86.99
+SESS-008806,CUST-00191,view,2026-11-28 10:54:30+00:00,MW-0100,Oakline,1070,menswear.accessories.belts,47.99
+SESS-008807,CUST-00460,view,2026-06-17 19:32:46+00:00,MW-0008,Greystone Tailoring,1000,menswear.tops.sweaters,109.99
+SESS-008807,CUST-00460,cart,2026-06-17 19:36:47+00:00,MW-0008,Greystone Tailoring,1000,menswear.tops.sweaters,109.99
+SESS-008807,CUST-00460,purchase,2026-06-17 19:42:35+00:00,MW-0008,Greystone Tailoring,1000,menswear.tops.sweaters,109.99
+SESS-008807,CUST-00460,view,2026-06-17 19:46:05+00:00,MW-0015,Greystone Tailoring,1000,menswear.tops.sweaters,53.99
+SESS-008807,CUST-00460,view,2026-06-17 19:48:43+00:00,MW-0063,Greystone Tailoring,1040,menswear.footwear.shoes,155.99
+SESS-008807,CUST-00460,cart,2026-06-17 19:52:50+00:00,MW-0063,Greystone Tailoring,1040,menswear.footwear.shoes,155.99
+SESS-008807,CUST-00460,purchase,2026-06-17 19:59:14+00:00,MW-0063,Greystone Tailoring,1040,menswear.footwear.shoes,155.99
+SESS-008808,CUST-00652,view,2026-08-06 20:34:33+00:00,MW-0053,Marlow Street,1030,menswear.bottoms.trousers,63.99
+SESS-008808,CUST-00652,cart,2026-08-06 20:36:15+00:00,MW-0053,Marlow Street,1030,menswear.bottoms.trousers,63.99
+SESS-008808,CUST-00652,purchase,2026-08-06 20:37:46+00:00,MW-0053,Marlow Street,1030,menswear.bottoms.trousers,63.99
+SESS-008808,CUST-00652,view,2026-08-06 20:42:24+00:00,MW-0047,Marlow Street,1030,menswear.bottoms.trousers,116.99
+SESS-008808,CUST-00652,cart,2026-08-06 20:44:38+00:00,MW-0047,Marlow Street,1030,menswear.bottoms.trousers,116.99
+SESS-008809,CUST-00392,view,2026-06-21 14:20:40+00:00,MW-0081,Northcliff,1050,menswear.accessories.socks,11.99
+SESS-008809,CUST-00392,cart,2026-06-21 14:22:51+00:00,MW-0081,Northcliff,1050,menswear.accessories.socks,11.99
+SESS-008809,CUST-00392,view,2026-06-21 14:26:50+00:00,MW-0037,Greystone Tailoring,1020,menswear.accessories.ties,56.99
+SESS-008809,CUST-00392,view,2026-06-21 14:28:38+00:00,MW-0009,Northcliff,1000,menswear.tops.sweaters,82.99
+SESS-008809,CUST-00392,cart,2026-06-21 14:32:49+00:00,MW-0009,Northcliff,1000,menswear.tops.sweaters,82.99
+SESS-008810,CUST-00809,view,2026-10-11 14:52:42+00:00,MW-0046,Marlow Street,1030,menswear.bottoms.trousers,43.99
+SESS-008810,CUST-00809,cart,2026-10-11 14:55:31+00:00,MW-0046,Marlow Street,1030,menswear.bottoms.trousers,43.99
+SESS-008810,CUST-00809,purchase,2026-10-11 15:01:27+00:00,MW-0046,Marlow Street,1030,menswear.bottoms.trousers,43.99
+SESS-008810,CUST-00809,view,2026-10-11 15:07:47+00:00,MW-0076,Oakline,1050,menswear.accessories.socks,15.99
+SESS-008810,CUST-00809,cart,2026-10-11 15:10:28+00:00,MW-0076,Oakline,1050,menswear.accessories.socks,15.99
+SESS-008810,CUST-00809,purchase,2026-10-11 15:16:01+00:00,MW-0076,Oakline,1050,menswear.accessories.socks,15.99
+SESS-008811,CUST-00109,view,2026-06-10 11:03:01+00:00,MW-0002,Harbor & Finch,1000,menswear.tops.sweaters,128.99
+SESS-008811,CUST-00109,cart,2026-06-10 11:09:25+00:00,MW-0002,Harbor & Finch,1000,menswear.tops.sweaters,128.99
+SESS-008811,CUST-00109,purchase,2026-06-10 11:16:05+00:00,MW-0002,Harbor & Finch,1000,menswear.tops.sweaters,128.99
+SESS-008812,CUST-01346,view,2026-10-07 09:08:16+00:00,MW-0095,Northcliff,1060,menswear.outerwear.jackets,149.99
+SESS-008812,CUST-01346,cart,2026-10-07 09:09:58+00:00,MW-0095,Northcliff,1060,menswear.outerwear.jackets,149.99
+SESS-008812,CUST-01346,purchase,2026-10-07 09:13:07+00:00,MW-0095,Northcliff,1060,menswear.outerwear.jackets,149.99
+SESS-008812,CUST-01346,view,2026-10-07 09:15:48+00:00,MW-0009,Northcliff,1000,menswear.tops.sweaters,82.99
+SESS-008813,CUST-00931,view,2026-08-14 18:02:30+00:00,MW-0096,Harbor & Finch,1060,menswear.outerwear.jackets,93.99
+SESS-008813,CUST-00931,view,2026-08-14 18:03:33+00:00,MW-0085,Marlow Street,1060,menswear.outerwear.jackets,139.99
+SESS-008814,CUST-00015,view,2026-08-23 20:46:47+00:00,MW-0037,Greystone Tailoring,1020,menswear.accessories.ties,56.99
+SESS-008815,CUST-00407,view,2026-08-31 17:36:03+00:00,MW-0039,Marlow Street,1020,menswear.accessories.ties,30.99
+SESS-008815,CUST-00407,view,2026-08-31 17:40:03+00:00,MW-0095,Northcliff,1060,menswear.outerwear.jackets,149.99
+SESS-008815,CUST-00407,view,2026-08-31 17:44:14+00:00,MW-0005,Marlow Street,1000,menswear.tops.sweaters,86.99
+SESS-008816,CUST-00581,view,2026-07-29 10:12:10+00:00,MW-0054,Greystone Tailoring,1030,menswear.bottoms.trousers,93.99
+SESS-008816,CUST-00581,view,2026-07-29 10:15:00+00:00,MW-0089,Marlow Street,1060,menswear.outerwear.jackets,120.99
+SESS-008816,CUST-00581,cart,2026-07-29 10:15:44+00:00,MW-0089,Marlow Street,1060,menswear.outerwear.jackets,120.99
+SESS-008816,CUST-00581,purchase,2026-07-29 10:22:05+00:00,MW-0089,Marlow Street,1060,menswear.outerwear.jackets,120.99
+SESS-008816,CUST-00581,view,2026-07-29 10:23:28+00:00,MW-0044,Greystone Tailoring,1030,menswear.bottoms.trousers,86.99
+SESS-008817,CUST-00142,view,2026-10-14 18:38:05+00:00,MW-0019,Greystone Tailoring,1010,menswear.tops.shirts,58.99
+SESS-008817,CUST-00142,cart,2026-10-14 18:38:56+00:00,MW-0019,Greystone Tailoring,1010,menswear.tops.shirts,58.99
+SESS-008817,CUST-00142,view,2026-10-14 18:41:24+00:00,MW-0104,Greystone Tailoring,1070,menswear.accessories.belts,54.99
+SESS-008817,CUST-00142,view,2026-10-14 18:42:00+00:00,MW-0064,Marlow Street,1040,menswear.footwear.shoes,147.99
+SESS-008817,CUST-00142,cart,2026-10-14 18:47:49+00:00,MW-0064,Marlow Street,1040,menswear.footwear.shoes,147.99
+SESS-008818,CUST-00915,view,2026-06-28 16:53:54+00:00,MW-0075,Harbor & Finch,1050,menswear.accessories.socks,14.99
+SESS-008818,CUST-00915,cart,2026-06-28 16:56:04+00:00,MW-0075,Harbor & Finch,1050,menswear.accessories.socks,14.99
+SESS-008818,CUST-00915,purchase,2026-06-28 17:00:11+00:00,MW-0075,Harbor & Finch,1050,menswear.accessories.socks,14.99
+SESS-008818,CUST-00915,view,2026-06-28 17:04:37+00:00,MW-0051,Northcliff,1030,menswear.bottoms.trousers,83.99
+SESS-008819,CUST-01097,view,2026-07-12 10:03:54+00:00,MW-0005,Marlow Street,1000,menswear.tops.sweaters,86.99
+SESS-008819,CUST-01097,cart,2026-07-12 10:10:27+00:00,MW-0005,Marlow Street,1000,menswear.tops.sweaters,86.99
+SESS-008819,CUST-01097,purchase,2026-07-12 10:14:39+00:00,MW-0005,Marlow Street,1000,menswear.tops.sweaters,86.99
+SESS-008819,CUST-01097,view,2026-07-12 10:17:18+00:00,MW-0093,Harbor & Finch,1060,menswear.outerwear.jackets,206.99
+SESS-008820,CUST-00502,view,2026-06-25 10:13:57+00:00,MW-0081,Northcliff,1050,menswear.accessories.socks,11.99
+SESS-008820,CUST-00502,view,2026-06-25 10:20:23+00:00,MW-0071,Harbor & Finch,1040,menswear.footwear.shoes,89.99
+SESS-008821,CUST-01479,view,2026-11-03 17:22:56+00:00,MW-0063,Greystone Tailoring,1040,menswear.footwear.shoes,155.99
+SESS-008821,CUST-01479,cart,2026-11-03 17:26:02+00:00,MW-0063,Greystone Tailoring,1040,menswear.footwear.shoes,155.99
+SESS-008821,CUST-01479,purchase,2026-11-03 17:30:51+00:00,MW-0063,Greystone Tailoring,1040,menswear.footwear.shoes,155.99
+SESS-008821,CUST-01479,view,2026-11-03 17:36:43+00:00,MW-0093,Harbor & Finch,1060,menswear.outerwear.jackets,206.99
+SESS-008821,CUST-01479,view,2026-11-03 17:40:22+00:00,MW-0036,Marlow Street,1020,menswear.accessories.ties,46.99
+SESS-008822,CUST-00899,view,2026-10-09 16:57:16+00:00,MW-0074,Greystone Tailoring,1050,menswear.accessories.socks,17.99
+SESS-008822,CUST-00899,cart,2026-10-09 17:03:41+00:00,MW-0074,Greystone Tailoring,1050,menswear.accessories.socks,17.99
+SESS-008822,CUST-00899,view,2026-10-09 17:05:55+00:00,MW-0046,Marlow Street,1030,menswear.bottoms.trousers,43.99
+SESS-008822,CUST-00899,view,2026-10-09 17:07:49+00:00,MW-0045,Harbor & Finch,1030,menswear.bottoms.trousers,88.99
+SESS-008823,CUST-00674,view,2026-06-16 16:19:49+00:00,MW-0097,Harbor & Finch,1070,menswear.accessories.belts,22.99
+SESS-008823,CUST-00674,cart,2026-06-16 16:22:28+00:00,MW-0097,Harbor & Finch,1070,menswear.accessories.belts,22.99
+SESS-008824,CUST-00959,view,2026-10-15 21:47:43+00:00,MW-0083,Northcliff,1050,menswear.accessories.socks,24.99
+SESS-008824,CUST-00959,view,2026-10-15 21:52:11+00:00,MW-0053,Marlow Street,1030,menswear.bottoms.trousers,63.99
+SESS-008824,CUST-00959,view,2026-10-15 21:57:31+00:00,MW-0010,Marlow Street,1000,menswear.tops.sweaters,105.99
+SESS-008825,CUST-00375,view,2026-10-10 10:51:03+00:00,MW-0073,Northcliff,1050,menswear.accessories.socks,14.99
+SESS-008826,CUST-01363,view,2026-10-06 18:21:40+00:00,MW-0068,Northcliff,1040,menswear.footwear.shoes,167.99
+SESS-008826,CUST-01363,view,2026-10-06 18:23:08+00:00,MW-0046,Marlow Street,1030,menswear.bottoms.trousers,43.99
+SESS-008827,CUST-01105,view,2026-10-30 17:26:57+00:00,MW-0050,Greystone Tailoring,1030,menswear.bottoms.trousers,95.99
+SESS-008827,CUST-01105,view,2026-10-30 17:29:10+00:00,MW-0040,Harbor & Finch,1020,menswear.accessories.ties,45.99
+SESS-008827,CUST-01105,cart,2026-10-30 17:35:44+00:00,MW-0040,Harbor & Finch,1020,menswear.accessories.ties,45.99
+SESS-008827,CUST-01105,purchase,2026-10-30 17:37:08+00:00,MW-0040,Harbor & Finch,1020,menswear.accessories.ties,45.99
+SESS-008827,CUST-01105,view,2026-10-30 17:40:09+00:00,MW-0041,Greystone Tailoring,1020,menswear.accessories.ties,34.99
+SESS-008828,CUST-00676,view,2026-07-10 14:01:10+00:00,MW-0054,Greystone Tailoring,1030,menswear.bottoms.trousers,93.99
+SESS-008828,CUST-00676,cart,2026-07-10 14:07:41+00:00,MW-0054,Greystone Tailoring,1030,menswear.bottoms.trousers,93.99
+SESS-008828,CUST-00676,purchase,2026-07-10 14:14:06+00:00,MW-0054,Greystone Tailoring,1030,menswear.bottoms.trousers,93.99
+SESS-008829,CUST-00193,view,2026-08-11 15:21:23+00:00,MW-0028,Greystone Tailoring,1010,menswear.tops.shirts,74.99
+SESS-008829,CUST-00193,cart,2026-08-11 15:25:38+00:00,MW-0028,Greystone Tailoring,1010,menswear.tops.shirts,74.99
+SESS-008829,CUST-00193,purchase,2026-08-11 15:32:15+00:00,MW-0028,Greystone Tailoring,1010,menswear.tops.shirts,74.99
+SESS-008830,CUST-01198,view,2026-10-16 12:32:20+00:00,MW-0065,Greystone Tailoring,1040,menswear.footwear.shoes,163.99
+SESS-008830,CUST-01198,cart,2026-10-16 12:33:24+00:00,MW-0065,Greystone Tailoring,1040,menswear.footwear.shoes,163.99
+SESS-008830,CUST-01198,purchase,2026-10-16 12:33:59+00:00,MW-0065,Greystone Tailoring,1040,menswear.footwear.shoes,163.99
+SESS-008830,CUST-01198,view,2026-10-16 12:35:25+00:00,MW-0017,Marlow Street,1010,menswear.tops.shirts,78.99
+SESS-008830,CUST-01198,view,2026-10-16 12:38:29+00:00,MW-0031,Marlow Street,1020,menswear.accessories.ties,58.99
+SESS-008830,CUST-01198,cart,2026-10-16 12:41:47+00:00,MW-0031,Marlow Street,1020,menswear.accessories.ties,58.99
+SESS-008830,CUST-01198,purchase,2026-10-16 12:42:20+00:00,MW-0031,Marlow Street,1020,menswear.accessories.ties,58.99
+SESS-008831,CUST-00070,view,2026-11-26 19:15:59+00:00,MW-0061,Greystone Tailoring,1040,menswear.footwear.shoes,118.99
+SESS-008831,CUST-00070,view,2026-11-26 19:17:56+00:00,MW-0034,Greystone Tailoring,1020,menswear.accessories.ties,40.99
+SESS-008832,CUST-00084,view,2026-06-26 14:32:44+00:00,MW-0001,Marlow Street,1000,menswear.tops.sweaters,106.99
+SESS-008832,CUST-00084,view,2026-06-26 14:33:47+00:00,MW-0055,Marlow Street,1030,menswear.bottoms.trousers,72.99
+SESS-008833,CUST-00410,view,2026-08-24 12:24:48+00:00,MW-0091,Harbor & Finch,1060,menswear.outerwear.jackets,264.99
+SESS-008834,CUST-01070,view,2026-07-10 18:55:03+00:00,MW-0094,Oakline,1060,menswear.outerwear.jackets,304.99
+SESS-008834,CUST-01070,view,2026-07-10 18:59:21+00:00,MW-0077,Greystone Tailoring,1050,menswear.accessories.socks,12.99
+SESS-008834,CUST-01070,cart,2026-07-10 19:04:25+00:00,MW-0077,Greystone Tailoring,1050,menswear.accessories.socks,12.99
+SESS-008834,CUST-01070,purchase,2026-07-10 19:09:54+00:00,MW-0077,Greystone Tailoring,1050,menswear.accessories.socks,12.99
+SESS-008834,CUST-01070,view,2026-07-10 19:11:57+00:00,MW-0070,Northcliff,1040,menswear.footwear.shoes,142.99
+SESS-008834,CUST-01070,cart,2026-07-10 19:13:02+00:00,MW-0070,Northcliff,1040,menswear.footwear.shoes,142.99
+SESS-008834,CUST-01070,purchase,2026-07-10 19:19:22+00:00,MW-0070,Northcliff,1040,menswear.footwear.shoes,142.99
+SESS-008835,CUST-00974,view,2026-08-11 15:07:34+00:00,MW-0025,Greystone Tailoring,1010,menswear.tops.shirts,69.99
+SESS-008835,CUST-00974,view,2026-08-11 15:10:08+00:00,MW-0063,Greystone Tailoring,1040,menswear.footwear.shoes,155.99
+SESS-008836,CUST-00325,view,2026-08-05 11:09:35+00:00,MW-0050,Greystone Tailoring,1030,menswear.bottoms.trousers,95.99
+SESS-008837,CUST-00403,view,2026-11-02 12:37:39+00:00,MW-0013,Oakline,1000,menswear.tops.sweaters,47.99
+SESS-008837,CUST-00403,view,2026-11-02 12:43:18+00:00,MW-0053,Marlow Street,1030,menswear.bottoms.trousers,63.99
+SESS-008837,CUST-00403,cart,2026-11-02 12:45:29+00:00,MW-0053,Marlow Street,1030,menswear.bottoms.trousers,63.99
+SESS-008837,CUST-00403,view,2026-11-02 12:51:10+00:00,MW-0064,Marlow Street,1040,menswear.footwear.shoes,147.99
+SESS-008838,CUST-00200,view,2026-11-21 17:19:32+00:00,MW-0002,Harbor & Finch,1000,menswear.tops.sweaters,128.99
+SESS-008838,CUST-00200,view,2026-11-21 17:25:20+00:00,MW-0100,Oakline,1070,menswear.accessories.belts,47.99
+SESS-008839,CUST-00844,view,2026-07-16 15:30:36+00:00,MW-0006,Harbor & Finch,1000,menswear.tops.sweaters,103.99
+SESS-008839,CUST-00844,view,2026-07-16 15:36:56+00:00,MW-0069,Northcliff,1040,menswear.footwear.shoes,76.99
+SESS-008839,CUST-00844,cart,2026-07-16 15:42:48+00:00,MW-0069,Northcliff,1040,menswear.footwear.shoes,76.99
+SESS-008839,CUST-00844,purchase,2026-07-16 15:49:06+00:00,MW-0069,Northcliff,1040,menswear.footwear.shoes,76.99
+SESS-008839,CUST-00844,view,2026-07-16 15:55:32+00:00,MW-0056,Northcliff,1030,menswear.bottoms.trousers,81.99
+SESS-008839,CUST-00844,cart,2026-07-16 15:59:36+00:00,MW-0056,Northcliff,1030,menswear.bottoms.trousers,81.99
+SESS-008839,CUST-00844,purchase,2026-07-16 16:00:45+00:00,MW-0056,Northcliff,1030,menswear.bottoms.trousers,81.99
+SESS-008840,CUST-00348,view,2026-11-05 12:18:34+00:00,MW-0016,Harbor & Finch,1010,menswear.tops.shirts,53.99
+SESS-008840,CUST-00348,view,2026-11-05 12:22:07+00:00,MW-0022,Marlow Street,1010,menswear.tops.shirts,53.99
+SESS-008841,CUST-01471,view,2026-08-13 20:24:29+00:00,MW-0034,Greystone Tailoring,1020,menswear.accessories.ties,40.99
+SESS-008841,CUST-01471,view,2026-08-13 20:29:52+00:00,MW-0086,Marlow Street,1060,menswear.outerwear.jackets,254.99
+SESS-008841,CUST-01471,view,2026-08-13 20:32:25+00:00,MW-0048,Oakline,1030,menswear.bottoms.trousers,52.99
+SESS-008842,CUST-01120,view,2026-09-20 13:17:05+00:00,MW-0056,Northcliff,1030,menswear.bottoms.trousers,81.99
+SESS-008842,CUST-01120,view,2026-09-20 13:23:33+00:00,MW-0077,Greystone Tailoring,1050,menswear.accessories.socks,12.99
+SESS-008843,CUST-01125,view,2026-09-22 10:02:12+00:00,MW-0006,Harbor & Finch,1000,menswear.tops.sweaters,103.99
+SESS-008843,CUST-01125,view,2026-09-22 10:06:10+00:00,MW-0059,Oakline,1040,menswear.footwear.shoes,210.99
+SESS-008843,CUST-01125,view,2026-09-22 10:07:30+00:00,MW-0095,Northcliff,1060,menswear.outerwear.jackets,149.99
+SESS-008844,CUST-00614,view,2026-10-12 09:24:54+00:00,MW-0025,Greystone Tailoring,1010,menswear.tops.shirts,69.99
+SESS-008844,CUST-00614,view,2026-10-12 09:25:51+00:00,MW-0016,Harbor & Finch,1010,menswear.tops.shirts,53.99
+SESS-008844,CUST-00614,cart,2026-10-12 09:30:57+00:00,MW-0016,Harbor & Finch,1010,menswear.tops.shirts,53.99
+SESS-008844,CUST-00614,purchase,2026-10-12 09:31:25+00:00,MW-0016,Harbor & Finch,1010,menswear.tops.shirts,53.99
+SESS-008844,CUST-00614,view,2026-10-12 09:37:35+00:00,MW-0079,Marlow Street,1050,menswear.accessories.socks,21.99
+SESS-008844,CUST-00614,cart,2026-10-12 09:38:15+00:00,MW-0079,Marlow Street,1050,menswear.accessories.socks,21.99
+SESS-008845,CUST-00594,view,2026-07-17 16:49:29+00:00,MW-0038,Harbor & Finch,1020,menswear.accessories.ties,37.99
+SESS-008845,CUST-00594,view,2026-07-17 16:53:57+00:00,MW-0043,Harbor & Finch,1030,menswear.bottoms.trousers,47.99
+SESS-008846,CUST-01456,view,2026-07-02 11:47:42+00:00,MW-0019,Greystone Tailoring,1010,menswear.tops.shirts,58.99
+SESS-008846,CUST-01456,cart,2026-07-02 11:53:46+00:00,MW-0019,Greystone Tailoring,1010,menswear.tops.shirts,58.99
+SESS-008846,CUST-01456,purchase,2026-07-02 11:58:53+00:00,MW-0019,Greystone Tailoring,1010,menswear.tops.shirts,58.99
+SESS-008846,CUST-01456,view,2026-07-02 12:05:04+00:00,MW-0087,Marlow Street,1060,menswear.outerwear.jackets,262.99
+SESS-008846,CUST-01456,view,2026-07-02 12:08:51+00:00,MW-0038,Harbor & Finch,1020,menswear.accessories.ties,37.99
+SESS-008847,CUST-00726,view,2026-08-30 21:57:14+00:00,MW-0045,Harbor & Finch,1030,menswear.bottoms.trousers,88.99
+SESS-008847,CUST-00726,view,2026-08-30 22:02:26+00:00,MW-0105,Harbor & Finch,1070,menswear.accessories.belts,44.99
+SESS-008848,CUST-01018,view,2026-06-24 16:43:22+00:00,MW-0081,Northcliff,1050,menswear.accessories.socks,11.99
+SESS-008848,CUST-01018,view,2026-06-24 16:46:28+00:00,MW-0079,Marlow Street,1050,menswear.accessories.socks,21.99
+SESS-008848,CUST-01018,cart,2026-06-24 16:50:13+00:00,MW-0079,Marlow Street,1050,menswear.accessories.socks,21.99
+SESS-008849,CUST-00972,view,2026-07-20 17:37:55+00:00,MW-0074,Greystone Tailoring,1050,menswear.accessories.socks,17.99
+SESS-008849,CUST-00972,cart,2026-07-20 17:39:03+00:00,MW-0074,Greystone Tailoring,1050,menswear.accessories.socks,17.99
+SESS-008849,CUST-00972,purchase,2026-07-20 17:45:18+00:00,MW-0074,Greystone Tailoring,1050,menswear.accessories.socks,17.99
+SESS-008850,CUST-00142,view,2026-06-27 20:40:14+00:00,MW-0099,Harbor & Finch,1070,menswear.accessories.belts,23.99
+SESS-008850,CUST-00142,view,2026-06-27 20:45:37+00:00,MW-0058,Harbor & Finch,1040,menswear.footwear.shoes,195.99
+SESS-008850,CUST-00142,view,2026-06-27 20:51:14+00:00,MW-0015,Greystone Tailoring,1000,menswear.tops.sweaters,53.99
+SESS-008850,CUST-00142,cart,2026-06-27 20:54:34+00:00,MW-0015,Greystone Tailoring,1000,menswear.tops.sweaters,53.99
+SESS-008850,CUST-00142,purchase,2026-06-27 20:54:57+00:00,MW-0015,Greystone Tailoring,1000,menswear.tops.sweaters,53.99
+SESS-008851,CUST-00491,view,2026-06-22 15:18:34+00:00,MW-0085,Marlow Street,1060,menswear.outerwear.jackets,139.99
+SESS-008851,CUST-00491,view,2026-06-22 15:23:45+00:00,MW-0105,Harbor & Finch,1070,menswear.accessories.belts,44.99
+SESS-008852,CUST-00673,view,2026-08-21 12:01:21+00:00,MW-0053,Marlow Street,1030,menswear.bottoms.trousers,63.99
+SESS-008852,CUST-00673,view,2026-08-21 12:07:35+00:00,MW-0095,Northcliff,1060,menswear.outerwear.jackets,149.99
+SESS-008852,CUST-00673,view,2026-08-21 12:13:36+00:00,MW-0045,Harbor & Finch,1030,menswear.bottoms.trousers,88.99
+SESS-008853,CUST-01288,view,2026-08-04 20:50:39+00:00,MW-0026,Marlow Street,1010,menswear.tops.shirts,43.99
+SESS-008853,CUST-01288,cart,2026-08-04 20:54:35+00:00,MW-0026,Marlow Street,1010,menswear.tops.shirts,43.99
+SESS-008853,CUST-01288,purchase,2026-08-04 20:55:16+00:00,MW-0026,Marlow Street,1010,menswear.tops.shirts,43.99
+SESS-008854,CUST-01457,view,2026-09-30 17:39:39+00:00,MW-0086,Marlow Street,1060,menswear.outerwear.jackets,254.99
+SESS-008854,CUST-01457,cart,2026-09-30 17:40:25+00:00,MW-0086,Marlow Street,1060,menswear.outerwear.jackets,254.99
+SESS-008854,CUST-01457,purchase,2026-09-30 17:44:28+00:00,MW-0086,Marlow Street,1060,menswear.outerwear.jackets,254.99
+SESS-008854,CUST-01457,view,2026-09-30 17:48:49+00:00,MW-0091,Harbor & Finch,1060,menswear.outerwear.jackets,264.99
+SESS-008855,CUST-00726,view,2026-10-27 15:12:46+00:00,MW-0038,Harbor & Finch,1020,menswear.accessories.ties,37.99
+SESS-008855,CUST-00726,cart,2026-10-27 15:17:33+00:00,MW-0038,Harbor & Finch,1020,menswear.accessories.ties,37.99
+SESS-008855,CUST-00726,view,2026-10-27 15:23:42+00:00,MW-0055,Marlow Street,1030,menswear.bottoms.trousers,72.99
+SESS-008856,CUST-00819,view,2026-11-23 16:33:51+00:00,MW-0053,Marlow Street,1030,menswear.bottoms.trousers,63.99
+SESS-008856,CUST-00819,view,2026-11-23 16:36:17+00:00,MW-0029,Greystone Tailoring,1010,menswear.tops.shirts,53.99
+SESS-008856,CUST-00819,view,2026-11-23 16:36:44+00:00,MW-0022,Marlow Street,1010,menswear.tops.shirts,53.99
+SESS-008857,CUST-01472,view,2026-08-09 16:20:23+00:00,MW-0065,Greystone Tailoring,1040,menswear.footwear.shoes,163.99
+SESS-008857,CUST-01472,cart,2026-08-09 16:26:36+00:00,MW-0065,Greystone Tailoring,1040,menswear.footwear.shoes,163.99
+SESS-008858,CUST-00363,view,2026-07-14 14:30:24+00:00,MW-0014,Oakline,1000,menswear.tops.sweaters,79.99
+SESS-008858,CUST-00363,view,2026-07-14 14:36:58+00:00,MW-0073,Northcliff,1050,menswear.accessories.socks,14.99
+SESS-008858,CUST-00363,cart,2026-07-14 14:40:41+00:00,MW-0073,Northcliff,1050,menswear.accessories.socks,14.99
+SESS-008858,CUST-00363,purchase,2026-07-14 14:46:02+00:00,MW-0073,Northcliff,1050,menswear.accessories.socks,14.99
+SESS-008859,CUST-00169,view,2026-10-30 19:10:53+00:00,MW-0081,Northcliff,1050,menswear.accessories.socks,11.99
+SESS-008859,CUST-00169,cart,2026-10-30 19:14:51+00:00,MW-0081,Northcliff,1050,menswear.accessories.socks,11.99
+SESS-008859,CUST-00169,purchase,2026-10-30 19:15:54+00:00,MW-0081,Northcliff,1050,menswear.accessories.socks,11.99
+SESS-008859,CUST-00169,view,2026-10-30 19:18:16+00:00,MW-0090,Oakline,1060,menswear.outerwear.jackets,112.99
+SESS-008859,CUST-00169,view,2026-10-30 19:21:20+00:00,MW-0056,Northcliff,1030,menswear.bottoms.trousers,81.99
+SESS-008859,CUST-00169,cart,2026-10-30 19:26:03+00:00,MW-0056,Northcliff,1030,menswear.bottoms.trousers,81.99
+SESS-008860,CUST-00027,view,2026-08-24 13:11:27+00:00,MW-0057,Northcliff,1030,menswear.bottoms.trousers,70.99
+SESS-008861,CUST-00528,view,2026-10-23 15:17:03+00:00,MW-0009,Northcliff,1000,menswear.tops.sweaters,82.99
+SESS-008862,CUST-00644,view,2026-08-12 21:00:18+00:00,MW-0078,Northcliff,1050,menswear.accessories.socks,13.99
+SESS-008862,CUST-00644,view,2026-08-12 21:03:57+00:00,MW-0056,Northcliff,1030,menswear.bottoms.trousers,81.99
+SESS-008862,CUST-00644,cart,2026-08-12 21:06:02+00:00,MW-0056,Northcliff,1030,menswear.bottoms.trousers,81.99
+SESS-008862,CUST-00644,view,2026-08-12 21:09:34+00:00,MW-0096,Harbor & Finch,1060,menswear.outerwear.jackets,93.99
+SESS-008863,CUST-01473,view,2026-06-30 10:49:44+00:00,MW-0043,Harbor & Finch,1030,menswear.bottoms.trousers,47.99
+SESS-008863,CUST-01473,cart,2026-06-30 10:55:10+00:00,MW-0043,Harbor & Finch,1030,menswear.bottoms.trousers,47.99
+SESS-008863,CUST-01473,purchase,2026-06-30 11:01:31+00:00,MW-0043,Harbor & Finch,1030,menswear.bottoms.trousers,47.99
+SESS-008863,CUST-01473,view,2026-06-30 11:06:39+00:00,MW-0046,Marlow Street,1030,menswear.bottoms.trousers,43.99
+SESS-008864,CUST-00221,view,2026-08-11 13:10:19+00:00,MW-0058,Harbor & Finch,1040,menswear.footwear.shoes,195.99
+SESS-008865,CUST-00872,view,2026-07-01 19:48:22+00:00,MW-0019,Greystone Tailoring,1010,menswear.tops.shirts,58.99
+SESS-008865,CUST-00872,cart,2026-07-01 19:54:27+00:00,MW-0019,Greystone Tailoring,1010,menswear.tops.shirts,58.99
+SESS-008865,CUST-00872,purchase,2026-07-01 19:55:52+00:00,MW-0019,Greystone Tailoring,1010,menswear.tops.shirts,58.99
+SESS-008865,CUST-00872,view,2026-07-01 20:02:12+00:00,MW-0012,Marlow Street,1000,menswear.tops.sweaters,72.99
+SESS-008865,CUST-00872,view,2026-07-01 20:04:49+00:00,MW-0102,Marlow Street,1070,menswear.accessories.belts,21.99
+SESS-008866,CUST-01253,view,2026-10-16 11:24:30+00:00,MW-0079,Marlow Street,1050,menswear.accessories.socks,21.99
+SESS-008866,CUST-01253,cart,2026-10-16 11:28:50+00:00,MW-0079,Marlow Street,1050,menswear.accessories.socks,21.99
+SESS-008866,CUST-01253,purchase,2026-10-16 11:32:01+00:00,MW-0079,Marlow Street,1050,menswear.accessories.socks,21.99
+SESS-008866,CUST-01253,view,2026-10-16 11:34:15+00:00,MW-0040,Harbor & Finch,1020,menswear.accessories.ties,45.99
+SESS-008866,CUST-01253,view,2026-10-16 11:35:42+00:00,MW-0043,Harbor & Finch,1030,menswear.bottoms.trousers,47.99
+SESS-008867,CUST-00134,view,2026-09-22 14:38:57+00:00,MW-0017,Marlow Street,1010,menswear.tops.shirts,78.99
+SESS-008867,CUST-00134,cart,2026-09-22 14:40:05+00:00,MW-0017,Marlow Street,1010,menswear.tops.shirts,78.99
+SESS-008867,CUST-00134,purchase,2026-09-22 14:41:43+00:00,MW-0017,Marlow Street,1010,menswear.tops.shirts,78.99
+SESS-008867,CUST-00134,view,2026-09-22 14:42:12+00:00,MW-0047,Marlow Street,1030,menswear.bottoms.trousers,116.99
+SESS-008868,CUST-01270,view,2026-10-20 15:16:04+00:00,MW-0050,Greystone Tailoring,1030,menswear.bottoms.trousers,95.99
+SESS-008868,CUST-01270,cart,2026-10-20 15:19:01+00:00,MW-0050,Greystone Tailoring,1030,menswear.bottoms.trousers,95.99
+SESS-008868,CUST-01270,purchase,2026-10-20 15:23:19+00:00,MW-0050,Greystone Tailoring,1030,menswear.bottoms.trousers,95.99
+SESS-008868,CUST-01270,view,2026-10-20 15:25:40+00:00,MW-0064,Marlow Street,1040,menswear.footwear.shoes,147.99
+SESS-008869,CUST-01143,view,2026-11-22 12:57:25+00:00,MW-0028,Greystone Tailoring,1010,menswear.tops.shirts,74.99
+SESS-008869,CUST-01143,view,2026-11-22 13:03:03+00:00,MW-0006,Harbor & Finch,1000,menswear.tops.sweaters,103.99
+SESS-008869,CUST-01143,view,2026-11-22 13:07:12+00:00,MW-0034,Greystone Tailoring,1020,menswear.accessories.ties,40.99
+SESS-008869,CUST-01143,cart,2026-11-22 13:08:04+00:00,MW-0034,Greystone Tailoring,1020,menswear.accessories.ties,40.99
+SESS-008870,CUST-01291,view,2026-09-23 20:55:55+00:00,MW-0073,Northcliff,1050,menswear.accessories.socks,14.99
+SESS-008871,CUST-01039,view,2026-11-16 15:47:00+00:00,MW-0007,Greystone Tailoring,1000,menswear.tops.sweaters,46.99
+SESS-008871,CUST-01039,view,2026-11-16 15:47:45+00:00,MW-0016,Harbor & Finch,1010,menswear.tops.shirts,53.99
+SESS-008872,CUST-01164,view,2026-07-31 10:42:06+00:00,MW-0052,Marlow Street,1030,menswear.bottoms.trousers,110.99
+SESS-008873,CUST-00585,view,2026-08-02 12:54:28+00:00,MW-0090,Oakline,1060,menswear.outerwear.jackets,112.99
+SESS-008874,CUST-01031,view,2026-09-27 19:49:33+00:00,MW-0013,Oakline,1000,menswear.tops.sweaters,47.99
+SESS-008875,CUST-00843,view,2026-09-08 21:41:16+00:00,MW-0024,Northcliff,1010,menswear.tops.shirts,76.99
+SESS-008875,CUST-00843,view,2026-09-08 21:47:34+00:00,MW-0035,Greystone Tailoring,1020,menswear.accessories.ties,52.99
+SESS-008875,CUST-00843,cart,2026-09-08 21:52:22+00:00,MW-0035,Greystone Tailoring,1020,menswear.accessories.ties,52.99
+SESS-008875,CUST-00843,purchase,2026-09-08 21:55:59+00:00,MW-0035,Greystone Tailoring,1020,menswear.accessories.ties,52.99
+SESS-008876,CUST-01361,view,2026-11-23 17:02:47+00:00,MW-0058,Harbor & Finch,1040,menswear.footwear.shoes,195.99
+SESS-008877,CUST-00120,view,2026-12-02 15:16:43+00:00,MW-0078,Northcliff,1050,menswear.accessories.socks,13.99
+SESS-008877,CUST-00120,cart,2026-12-02 15:18:37+00:00,MW-0078,Northcliff,1050,menswear.accessories.socks,13.99
+SESS-008877,CUST-00120,purchase,2026-12-02 15:23:46+00:00,MW-0078,Northcliff,1050,menswear.accessories.socks,13.99
+SESS-008878,CUST-00830,view,2026-06-26 18:03:23+00:00,MW-0062,Harbor & Finch,1040,menswear.footwear.shoes,144.99
+SESS-008878,CUST-00830,view,2026-06-26 18:06:40+00:00,MW-0016,Harbor & Finch,1010,menswear.tops.shirts,53.99
+SESS-008879,CUST-00211,view,2026-11-14 12:39:02+00:00,MW-0014,Oakline,1000,menswear.tops.sweaters,79.99
+SESS-008879,CUST-00211,view,2026-11-14 12:43:18+00:00,MW-0090,Oakline,1060,menswear.outerwear.jackets,112.99
+SESS-008879,CUST-00211,view,2026-11-14 12:46:46+00:00,MW-0058,Harbor & Finch,1040,menswear.footwear.shoes,195.99
+SESS-008880,CUST-01480,view,2026-08-05 20:49:40+00:00,MW-0010,Marlow Street,1000,menswear.tops.sweaters,105.99
+SESS-008881,CUST-00266,view,2026-07-04 21:50:17+00:00,MW-0090,Oakline,1060,menswear.outerwear.jackets,112.99
+SESS-008881,CUST-00266,view,2026-07-04 21:56:48+00:00,MW-0058,Harbor & Finch,1040,menswear.footwear.shoes,195.99
+SESS-008881,CUST-00266,view,2026-07-04 21:59:49+00:00,MW-0087,Marlow Street,1060,menswear.outerwear.jackets,262.99
+SESS-008882,CUST-01263,view,2026-07-21 13:56:27+00:00,MW-0060,Harbor & Finch,1040,menswear.footwear.shoes,73.99
+SESS-008882,CUST-01263,cart,2026-07-21 14:02:06+00:00,MW-0060,Harbor & Finch,1040,menswear.footwear.shoes,73.99
+SESS-008882,CUST-01263,purchase,2026-07-21 14:03:05+00:00,MW-0060,Harbor & Finch,1040,menswear.footwear.shoes,73.99
+SESS-008882,CUST-01263,view,2026-07-21 14:05:32+00:00,MW-0011,Oakline,1000,menswear.tops.sweaters,53.99
+SESS-008882,CUST-01263,cart,2026-07-21 14:11:14+00:00,MW-0011,Oakline,1000,menswear.tops.sweaters,53.99
+SESS-008883,CUST-00238,view,2026-11-02 20:18:17+00:00,MW-0029,Greystone Tailoring,1010,menswear.tops.shirts,53.99
+SESS-008883,CUST-00238,cart,2026-11-02 20:18:58+00:00,MW-0029,Greystone Tailoring,1010,menswear.tops.shirts,53.99
+SESS-008883,CUST-00238,purchase,2026-11-02 20:21:31+00:00,MW-0029,Greystone Tailoring,1010,menswear.tops.shirts,53.99
+SESS-008883,CUST-00238,view,2026-11-02 20:26:51+00:00,MW-0058,Harbor & Finch,1040,menswear.footwear.shoes,195.99
+SESS-008883,CUST-00238,view,2026-11-02 20:29:01+00:00,MW-0076,Oakline,1050,menswear.accessories.socks,15.99
+SESS-008884,CUST-00448,view,2026-07-31 13:57:52+00:00,MW-0071,Harbor & Finch,1040,menswear.footwear.shoes,89.99
+SESS-008884,CUST-00448,cart,2026-07-31 14:02:50+00:00,MW-0071,Harbor & Finch,1040,menswear.footwear.shoes,89.99
+SESS-008884,CUST-00448,purchase,2026-07-31 14:06:38+00:00,MW-0071,Harbor & Finch,1040,menswear.footwear.shoes,89.99
+SESS-008885,CUST-00236,view,2026-10-11 13:54:52+00:00,MW-0057,Northcliff,1030,menswear.bottoms.trousers,70.99
+SESS-008885,CUST-00236,view,2026-10-11 14:01:03+00:00,MW-0015,Greystone Tailoring,1000,menswear.tops.sweaters,53.99
+SESS-008885,CUST-00236,cart,2026-10-11 14:02:36+00:00,MW-0015,Greystone Tailoring,1000,menswear.tops.sweaters,53.99
+SESS-008886,CUST-00979,view,2026-09-10 16:40:19+00:00,MW-0053,Marlow Street,1030,menswear.bottoms.trousers,63.99
+SESS-008886,CUST-00979,view,2026-09-10 16:42:38+00:00,MW-0020,Harbor & Finch,1010,menswear.tops.shirts,61.99
+SESS-008887,CUST-00830,view,2026-08-29 14:53:25+00:00,MW-0076,Oakline,1050,menswear.accessories.socks,15.99
+SESS-008887,CUST-00830,view,2026-08-29 14:56:07+00:00,MW-0025,Greystone Tailoring,1010,menswear.tops.shirts,69.99
+SESS-008888,CUST-01388,view,2026-08-06 17:02:10+00:00,MW-0055,Marlow Street,1030,menswear.bottoms.trousers,72.99
+SESS-008888,CUST-01388,view,2026-08-06 17:02:40+00:00,MW-0085,Marlow Street,1060,menswear.outerwear.jackets,139.99
+SESS-008888,CUST-01388,view,2026-08-06 17:05:04+00:00,MW-0001,Marlow Street,1000,menswear.tops.sweaters,106.99
+SESS-008889,CUST-01440,view,2026-11-14 09:38:09+00:00,MW-0056,Northcliff,1030,menswear.bottoms.trousers,81.99
+SESS-008889,CUST-01440,view,2026-11-14 09:39:39+00:00,MW-0104,Greystone Tailoring,1070,menswear.accessories.belts,54.99
+SESS-008889,CUST-01440,cart,2026-11-14 09:43:09+00:00,MW-0104,Greystone Tailoring,1070,menswear.accessories.belts,54.99
+SESS-008889,CUST-01440,purchase,2026-11-14 09:48:11+00:00,MW-0104,Greystone Tailoring,1070,menswear.accessories.belts,54.99
+SESS-008890,CUST-01128,view,2026-11-14 19:35:32+00:00,MW-0082,Greystone Tailoring,1050,menswear.accessories.socks,17.99
+SESS-008891,CUST-00286,view,2026-07-28 10:54:27+00:00,MW-0095,Northcliff,1060,menswear.outerwear.jackets,149.99
+SESS-008891,CUST-00286,cart,2026-07-28 10:59:19+00:00,MW-0095,Northcliff,1060,menswear.outerwear.jackets,149.99
+SESS-008891,CUST-00286,purchase,2026-07-28 11:04:19+00:00,MW-0095,Northcliff,1060,menswear.outerwear.jackets,149.99
+SESS-008892,CUST-01117,view,2026-10-09 16:19:29+00:00,MW-0059,Oakline,1040,menswear.footwear.shoes,210.99
+SESS-008892,CUST-01117,view,2026-10-09 16:24:08+00:00,MW-0100,Oakline,1070,menswear.accessories.belts,47.99
+SESS-008892,CUST-01117,view,2026-10-09 16:26:53+00:00,MW-0084,Oakline,1050,menswear.accessories.socks,22.99
+SESS-008892,CUST-01117,cart,2026-10-09 16:28:35+00:00,MW-0084,Oakline,1050,menswear.accessories.socks,22.99
+SESS-008892,CUST-01117,purchase,2026-10-09 16:34:47+00:00,MW-0084,Oakline,1050,menswear.accessories.socks,22.99
+SESS-008893,CUST-01428,view,2026-11-13 10:49:34+00:00,MW-0056,Northcliff,1030,menswear.bottoms.trousers,81.99
+SESS-008893,CUST-01428,cart,2026-11-13 10:51:45+00:00,MW-0056,Northcliff,1030,menswear.bottoms.trousers,81.99
+SESS-008894,CUST-00872,view,2026-11-30 09:38:18+00:00,MW-0052,Marlow Street,1030,menswear.bottoms.trousers,110.99
+SESS-008894,CUST-00872,cart,2026-11-30 09:41:09+00:00,MW-0052,Marlow Street,1030,menswear.bottoms.trousers,110.99
+SESS-008894,CUST-00872,purchase,2026-11-30 09:46:48+00:00,MW-0052,Marlow Street,1030,menswear.bottoms.trousers,110.99
+SESS-008894,CUST-00872,view,2026-11-30 09:52:29+00:00,MW-0104,Greystone Tailoring,1070,menswear.accessories.belts,54.99
+SESS-008894,CUST-00872,cart,2026-11-30 09:59:07+00:00,MW-0104,Greystone Tailoring,1070,menswear.accessories.belts,54.99
+SESS-008894,CUST-00872,purchase,2026-11-30 10:05:43+00:00,MW-0104,Greystone Tailoring,1070,menswear.accessories.belts,54.99
+SESS-008895,CUST-01313,view,2026-10-02 16:40:47+00:00,MW-0011,Oakline,1000,menswear.tops.sweaters,53.99
+SESS-008895,CUST-01313,view,2026-10-02 16:45:08+00:00,MW-0097,Harbor & Finch,1070,menswear.accessories.belts,22.99
+SESS-008896,CUST-01308,view,2026-06-13 17:12:33+00:00,MW-0007,Greystone Tailoring,1000,menswear.tops.sweaters,46.99
+SESS-008896,CUST-01308,cart,2026-06-13 17:16:43+00:00,MW-0007,Greystone Tailoring,1000,menswear.tops.sweaters,46.99
+SESS-008896,CUST-01308,view,2026-06-13 17:20:39+00:00,MW-0047,Marlow Street,1030,menswear.bottoms.trousers,116.99
+SESS-008897,CUST-00575,view,2026-08-07 11:56:12+00:00,MW-0015,Greystone Tailoring,1000,menswear.tops.sweaters,53.99
+SESS-008898,CUST-01160,view,2026-09-26 13:27:56+00:00,MW-0067,Marlow Street,1040,menswear.footwear.shoes,129.99
+SESS-008899,CUST-01085,view,2026-07-10 19:51:13+00:00,MW-0047,Marlow Street,1030,menswear.bottoms.trousers,116.99
+SESS-008899,CUST-01085,view,2026-07-10 19:57:01+00:00,MW-0013,Oakline,1000,menswear.tops.sweaters,47.99
+SESS-008899,CUST-01085,cart,2026-07-10 19:59:38+00:00,MW-0013,Oakline,1000,menswear.tops.sweaters,47.99
+SESS-008900,CUST-00524,view,2026-06-12 18:12:43+00:00,MW-0092,Northcliff,1060,menswear.outerwear.jackets,238.99
+SESS-008900,CUST-00524,cart,2026-06-12 18:17:38+00:00,MW-0092,Northcliff,1060,menswear.outerwear.jackets,238.99
+SESS-008900,CUST-00524,view,2026-06-12 18:23:15+00:00,MW-0020,Harbor & Finch,1010,menswear.tops.shirts,61.99
+SESS-008901,CUST-01289,view,2026-10-21 14:56:32+00:00,MW-0079,Marlow Street,1050,menswear.accessories.socks,21.99
+SESS-008902,CUST-01158,view,2026-09-26 18:37:09+00:00,MW-0074,Greystone Tailoring,1050,menswear.accessories.socks,17.99
+SESS-008902,CUST-01158,view,2026-09-26 18:39:28+00:00,MW-0027,Greystone Tailoring,1010,menswear.tops.shirts,66.99
+SESS-008902,CUST-01158,cart,2026-09-26 18:43:44+00:00,MW-0027,Greystone Tailoring,1010,menswear.tops.shirts,66.99
+SESS-008902,CUST-01158,view,2026-09-26 18:47:09+00:00,MW-0024,Northcliff,1010,menswear.tops.shirts,76.99
+SESS-008903,CUST-01311,view,2026-08-10 15:31:07+00:00,MW-0067,Marlow Street,1040,menswear.footwear.shoes,129.99
+SESS-008903,CUST-01311,view,2026-08-10 15:37:40+00:00,MW-0037,Greystone Tailoring,1020,menswear.accessories.ties,56.99
+SESS-008904,CUST-00703,view,2026-10-11 21:04:36+00:00,MW-0043,Harbor & Finch,1030,menswear.bottoms.trousers,47.99
+SESS-008904,CUST-00703,view,2026-10-11 21:05:20+00:00,MW-0040,Harbor & Finch,1020,menswear.accessories.ties,45.99
+SESS-008904,CUST-00703,cart,2026-10-11 21:09:52+00:00,MW-0040,Harbor & Finch,1020,menswear.accessories.ties,45.99
+SESS-008904,CUST-00703,purchase,2026-10-11 21:16:11+00:00,MW-0040,Harbor & Finch,1020,menswear.accessories.ties,45.99
+SESS-008904,CUST-00703,view,2026-10-11 21:19:19+00:00,MW-0008,Greystone Tailoring,1000,menswear.tops.sweaters,109.99
+SESS-008905,CUST-00051,view,2026-11-19 10:49:05+00:00,MW-0097,Harbor & Finch,1070,menswear.accessories.belts,22.99
+SESS-008905,CUST-00051,cart,2026-11-19 10:52:44+00:00,MW-0097,Harbor & Finch,1070,menswear.accessories.belts,22.99
+SESS-008905,CUST-00051,purchase,2026-11-19 10:58:20+00:00,MW-0097,Harbor & Finch,1070,menswear.accessories.belts,22.99
+SESS-008906,CUST-00409,view,2026-07-13 15:13:07+00:00,MW-0099,Harbor & Finch,1070,menswear.accessories.belts,23.99
+SESS-008906,CUST-00409,cart,2026-07-13 15:18:07+00:00,MW-0099,Harbor & Finch,1070,menswear.accessories.belts,23.99
+SESS-008906,CUST-00409,purchase,2026-07-13 15:23:43+00:00,MW-0099,Harbor & Finch,1070,menswear.accessories.belts,23.99
+SESS-008907,CUST-00918,view,2026-07-02 18:39:59+00:00,MW-0012,Marlow Street,1000,menswear.tops.sweaters,72.99
+SESS-008907,CUST-00918,view,2026-07-02 18:45:55+00:00,MW-0014,Oakline,1000,menswear.tops.sweaters,79.99
+SESS-008908,CUST-01118,view,2026-08-29 20:07:24+00:00,MW-0058,Harbor & Finch,1040,menswear.footwear.shoes,195.99
+SESS-008908,CUST-01118,view,2026-08-29 20:09:05+00:00,MW-0030,Oakline,1010,menswear.tops.shirts,75.99
+SESS-008909,CUST-01286,view,2026-10-28 15:39:05+00:00,MW-0038,Harbor & Finch,1020,menswear.accessories.ties,37.99
+SESS-008909,CUST-01286,view,2026-10-28 15:40:54+00:00,MW-0018,Greystone Tailoring,1010,menswear.tops.shirts,80.99
+SESS-008909,CUST-01286,view,2026-10-28 15:45:07+00:00,MW-0105,Harbor & Finch,1070,menswear.accessories.belts,44.99
+SESS-008910,CUST-01127,view,2026-07-03 11:28:27+00:00,MW-0066,Greystone Tailoring,1040,menswear.footwear.shoes,159.99
+SESS-008911,CUST-01498,view,2026-06-11 17:19:32+00:00,MW-0064,Marlow Street,1040,menswear.footwear.shoes,147.99
+SESS-008911,CUST-01498,view,2026-06-11 17:22:54+00:00,MW-0039,Marlow Street,1020,menswear.accessories.ties,30.99
+SESS-008911,CUST-01498,view,2026-06-11 17:24:09+00:00,MW-0015,Greystone Tailoring,1000,menswear.tops.sweaters,53.99
+SESS-008912,CUST-00284,view,2026-11-22 18:51:51+00:00,MW-0058,Harbor & Finch,1040,menswear.footwear.shoes,195.99
+SESS-008912,CUST-00284,cart,2026-11-22 18:53:51+00:00,MW-0058,Harbor & Finch,1040,menswear.footwear.shoes,195.99
+SESS-008912,CUST-00284,purchase,2026-11-22 18:54:59+00:00,MW-0058,Harbor & Finch,1040,menswear.footwear.shoes,195.99
+SESS-008913,CUST-00169,view,2026-08-07 12:40:09+00:00,MW-0049,Marlow Street,1030,menswear.bottoms.trousers,101.99
+SESS-008913,CUST-00169,cart,2026-08-07 12:40:43+00:00,MW-0049,Marlow Street,1030,menswear.bottoms.trousers,101.99
+SESS-008913,CUST-00169,purchase,2026-08-07 12:44:10+00:00,MW-0049,Marlow Street,1030,menswear.bottoms.trousers,101.99
+SESS-008913,CUST-00169,view,2026-08-07 12:44:40+00:00,MW-0082,Greystone Tailoring,1050,menswear.accessories.socks,17.99
+SESS-008914,CUST-01324,view,2026-08-15 10:03:13+00:00,MW-0049,Marlow Street,1030,menswear.bottoms.trousers,101.99
+SESS-008914,CUST-01324,view,2026-08-15 10:04:20+00:00,MW-0096,Harbor & Finch,1060,menswear.outerwear.jackets,93.99
+SESS-008914,CUST-01324,view,2026-08-15 10:10:10+00:00,MW-0098,Northcliff,1070,menswear.accessories.belts,20.99
+SESS-008914,CUST-01324,cart,2026-08-15 10:11:26+00:00,MW-0098,Northcliff,1070,menswear.accessories.belts,20.99
+SESS-008915,CUST-00434,view,2026-09-02 12:18:35+00:00,MW-0032,Marlow Street,1020,menswear.accessories.ties,57.99
+SESS-008915,CUST-00434,cart,2026-09-02 12:19:33+00:00,MW-0032,Marlow Street,1020,menswear.accessories.ties,57.99
+SESS-008915,CUST-00434,purchase,2026-09-02 12:25:08+00:00,MW-0032,Marlow Street,1020,menswear.accessories.ties,57.99
+SESS-008915,CUST-00434,view,2026-09-02 12:29:34+00:00,MW-0006,Harbor & Finch,1000,menswear.tops.sweaters,103.99
+SESS-008916,CUST-00395,view,2026-08-29 14:47:51+00:00,MW-0042,Northcliff,1020,menswear.accessories.ties,49.99
+SESS-008916,CUST-00395,view,2026-08-29 14:53:47+00:00,MW-0064,Marlow Street,1040,menswear.footwear.shoes,147.99
+SESS-008916,CUST-00395,cart,2026-08-29 14:55:43+00:00,MW-0064,Marlow Street,1040,menswear.footwear.shoes,147.99
+SESS-008916,CUST-00395,view,2026-08-29 14:58:22+00:00,MW-0063,Greystone Tailoring,1040,menswear.footwear.shoes,155.99
+SESS-008917,CUST-00078,view,2026-08-11 09:52:19+00:00,MW-0008,Greystone Tailoring,1000,menswear.tops.sweaters,109.99
+SESS-008918,CUST-01098,view,2026-07-27 20:59:14+00:00,MW-0039,Marlow Street,1020,menswear.accessories.ties,30.99
+SESS-008918,CUST-01098,view,2026-07-27 21:02:28+00:00,MW-0081,Northcliff,1050,menswear.accessories.socks,11.99
+SESS-008918,CUST-01098,cart,2026-07-27 21:09:01+00:00,MW-0081,Northcliff,1050,menswear.accessories.socks,11.99
+SESS-008919,CUST-00164,view,2026-08-08 19:23:32+00:00,MW-0064,Marlow Street,1040,menswear.footwear.shoes,147.99
+SESS-008919,CUST-00164,view,2026-08-08 19:27:22+00:00,MW-0053,Marlow Street,1030,menswear.bottoms.trousers,63.99
+SESS-008920,CUST-00586,view,2026-11-02 13:26:59+00:00,MW-0040,Harbor & Finch,1020,menswear.accessories.ties,45.99
+SESS-008921,CUST-00578,view,2026-08-24 16:29:41+00:00,MW-0036,Marlow Street,1020,menswear.accessories.ties,46.99
+SESS-008921,CUST-00578,view,2026-08-24 16:35:00+00:00,MW-0031,Marlow Street,1020,menswear.accessories.ties,58.99
+SESS-008921,CUST-00578,view,2026-08-24 16:40:35+00:00,MW-0068,Northcliff,1040,menswear.footwear.shoes,167.99
+SESS-008922,CUST-00494,view,2026-10-05 09:20:25+00:00,MW-0072,Marlow Street,1040,menswear.footwear.shoes,102.99
+SESS-008922,CUST-00494,view,2026-10-05 09:26:42+00:00,MW-0073,Northcliff,1050,menswear.accessories.socks,14.99
+SESS-008922,CUST-00494,cart,2026-10-05 09:29:24+00:00,MW-0073,Northcliff,1050,menswear.accessories.socks,14.99
+SESS-008922,CUST-00494,purchase,2026-10-05 09:30:33+00:00,MW-0073,Northcliff,1050,menswear.accessories.socks,14.99
+SESS-008923,CUST-01326,view,2026-10-06 16:28:24+00:00,MW-0083,Northcliff,1050,menswear.accessories.socks,24.99
+SESS-008923,CUST-01326,view,2026-10-06 16:30:10+00:00,MW-0096,Harbor & Finch,1060,menswear.outerwear.jackets,93.99
+SESS-008923,CUST-01326,view,2026-10-06 16:33:42+00:00,MW-0085,Marlow Street,1060,menswear.outerwear.jackets,139.99
+SESS-008924,CUST-00456,view,2026-08-09 15:27:46+00:00,MW-0020,Harbor & Finch,1010,menswear.tops.shirts,61.99
+SESS-008924,CUST-00456,view,2026-08-09 15:31:49+00:00,MW-0081,Northcliff,1050,menswear.accessories.socks,11.99
+SESS-008924,CUST-00456,cart,2026-08-09 15:33:14+00:00,MW-0081,Northcliff,1050,menswear.accessories.socks,11.99
+SESS-008925,CUST-00684,view,2026-10-04 20:33:48+00:00,MW-0014,Oakline,1000,menswear.tops.sweaters,79.99
+SESS-008925,CUST-00684,cart,2026-10-04 20:36:42+00:00,MW-0014,Oakline,1000,menswear.tops.sweaters,79.99
+SESS-008925,CUST-00684,purchase,2026-10-04 20:37:39+00:00,MW-0014,Oakline,1000,menswear.tops.sweaters,79.99
+SESS-008925,CUST-00684,view,2026-10-04 20:43:11+00:00,MW-0035,Greystone Tailoring,1020,menswear.accessories.ties,52.99
+SESS-008926,CUST-01443,view,2026-09-22 15:16:28+00:00,MW-0036,Marlow Street,1020,menswear.accessories.ties,46.99
+SESS-008926,CUST-01443,cart,2026-09-22 15:19:35+00:00,MW-0036,Marlow Street,1020,menswear.accessories.ties,46.99
+SESS-008926,CUST-01443,view,2026-09-22 15:24:17+00:00,MW-0075,Harbor & Finch,1050,menswear.accessories.socks,14.99
+SESS-008926,CUST-01443,cart,2026-09-22 15:24:51+00:00,MW-0075,Harbor & Finch,1050,menswear.accessories.socks,14.99
+SESS-008926,CUST-01443,view,2026-09-22 15:28:35+00:00,MW-0051,Northcliff,1030,menswear.bottoms.trousers,83.99
+SESS-008927,CUST-00420,view,2026-09-12 21:15:42+00:00,MW-0019,Greystone Tailoring,1010,menswear.tops.shirts,58.99
+SESS-008927,CUST-00420,view,2026-09-12 21:22:09+00:00,MW-0101,Marlow Street,1070,menswear.accessories.belts,41.99
+SESS-008928,CUST-00869,view,2026-12-07 11:25:18+00:00,MW-0050,Greystone Tailoring,1030,menswear.bottoms.trousers,95.99
+SESS-008928,CUST-00869,cart,2026-12-07 11:30:30+00:00,MW-0050,Greystone Tailoring,1030,menswear.bottoms.trousers,95.99
+SESS-008928,CUST-00869,purchase,2026-12-07 11:35:43+00:00,MW-0050,Greystone Tailoring,1030,menswear.bottoms.trousers,95.99
+SESS-008928,CUST-00869,view,2026-12-07 11:38:21+00:00,MW-0051,Northcliff,1030,menswear.bottoms.trousers,83.99
+SESS-008928,CUST-00869,cart,2026-12-07 11:38:43+00:00,MW-0051,Northcliff,1030,menswear.bottoms.trousers,83.99
+SESS-008928,CUST-00869,purchase,2026-12-07 11:39:57+00:00,MW-0051,Northcliff,1030,menswear.bottoms.trousers,83.99
+SESS-008928,CUST-00869,view,2026-12-07 11:43:51+00:00,MW-0015,Greystone Tailoring,1000,menswear.tops.sweaters,53.99
+SESS-008929,CUST-00802,view,2026-07-16 20:55:58+00:00,MW-0002,Harbor & Finch,1000,menswear.tops.sweaters,128.99
+SESS-008930,CUST-00049,view,2026-10-02 17:55:17+00:00,MW-0083,Northcliff,1050,menswear.accessories.socks,24.99
+SESS-008930,CUST-00049,cart,2026-10-02 17:55:49+00:00,MW-0083,Northcliff,1050,menswear.accessories.socks,24.99
+SESS-008930,CUST-00049,purchase,2026-10-02 18:00:42+00:00,MW-0083,Northcliff,1050,menswear.accessories.socks,24.99
+SESS-008930,CUST-00049,view,2026-10-02 18:05:15+00:00,MW-0019,Greystone Tailoring,1010,menswear.tops.shirts,58.99
+SESS-008930,CUST-00049,view,2026-10-02 18:09:47+00:00,MW-0024,Northcliff,1010,menswear.tops.shirts,76.99
+SESS-008930,CUST-00049,cart,2026-10-02 18:14:20+00:00,MW-0024,Northcliff,1010,menswear.tops.shirts,76.99
+SESS-008930,CUST-00049,purchase,2026-10-02 18:20:11+00:00,MW-0024,Northcliff,1010,menswear.tops.shirts,76.99
+SESS-008931,CUST-01370,view,2026-11-16 18:39:50+00:00,MW-0062,Harbor & Finch,1040,menswear.footwear.shoes,144.99
+SESS-008931,CUST-01370,view,2026-11-16 18:43:19+00:00,MW-0019,Greystone Tailoring,1010,menswear.tops.shirts,58.99
+SESS-008931,CUST-01370,view,2026-11-16 18:44:24+00:00,MW-0044,Greystone Tailoring,1030,menswear.bottoms.trousers,86.99
+SESS-008932,CUST-01352,view,2026-11-18 11:39:01+00:00,MW-0057,Northcliff,1030,menswear.bottoms.trousers,70.99
+SESS-008932,CUST-01352,cart,2026-11-18 11:41:30+00:00,MW-0057,Northcliff,1030,menswear.bottoms.trousers,70.99
+SESS-008932,CUST-01352,purchase,2026-11-18 11:47:38+00:00,MW-0057,Northcliff,1030,menswear.bottoms.trousers,70.99
+SESS-008932,CUST-01352,view,2026-11-18 11:50:35+00:00,MW-0088,Oakline,1060,menswear.outerwear.jackets,219.99
+SESS-008932,CUST-01352,view,2026-11-18 11:56:33+00:00,MW-0080,Oakline,1050,menswear.accessories.socks,21.99
+SESS-008933,CUST-00139,view,2026-10-11 20:06:18+00:00,MW-0020,Harbor & Finch,1010,menswear.tops.shirts,61.99
+SESS-008933,CUST-00139,cart,2026-10-11 20:10:34+00:00,MW-0020,Harbor & Finch,1010,menswear.tops.shirts,61.99
+SESS-008933,CUST-00139,purchase,2026-10-11 20:16:34+00:00,MW-0020,Harbor & Finch,1010,menswear.tops.shirts,61.99
+SESS-008934,CUST-01294,view,2026-11-01 18:16:06+00:00,MW-0098,Northcliff,1070,menswear.accessories.belts,20.99
+SESS-008934,CUST-01294,cart,2026-11-01 18:17:25+00:00,MW-0098,Northcliff,1070,menswear.accessories.belts,20.99
+SESS-008934,CUST-01294,purchase,2026-11-01 18:22:31+00:00,MW-0098,Northcliff,1070,menswear.accessories.belts,20.99
+SESS-008934,CUST-01294,view,2026-11-01 18:23:47+00:00,MW-0007,Greystone Tailoring,1000,menswear.tops.sweaters,46.99
+SESS-008935,CUST-01145,view,2026-10-19 13:08:41+00:00,MW-0049,Marlow Street,1030,menswear.bottoms.trousers,101.99
+SESS-008936,CUST-00163,view,2026-11-03 12:14:15+00:00,MW-0043,Harbor & Finch,1030,menswear.bottoms.trousers,47.99
+SESS-008936,CUST-00163,cart,2026-11-03 12:18:11+00:00,MW-0043,Harbor & Finch,1030,menswear.bottoms.trousers,47.99
+SESS-008936,CUST-00163,purchase,2026-11-03 12:20:44+00:00,MW-0043,Harbor & Finch,1030,menswear.bottoms.trousers,47.99
+SESS-008937,CUST-00755,view,2026-09-12 09:44:45+00:00,MW-0096,Harbor & Finch,1060,menswear.outerwear.jackets,93.99
+SESS-008937,CUST-00755,view,2026-09-12 09:48:49+00:00,MW-0022,Marlow Street,1010,menswear.tops.shirts,53.99
+SESS-008938,CUST-00011,view,2026-09-25 17:31:06+00:00,MW-0032,Marlow Street,1020,menswear.accessories.ties,57.99
+SESS-008938,CUST-00011,cart,2026-09-25 17:31:46+00:00,MW-0032,Marlow Street,1020,menswear.accessories.ties,57.99
+SESS-008938,CUST-00011,view,2026-09-25 17:33:34+00:00,MW-0043,Harbor & Finch,1030,menswear.bottoms.trousers,47.99
+SESS-008939,CUST-01169,view,2026-09-26 12:53:54+00:00,MW-0070,Northcliff,1040,menswear.footwear.shoes,142.99
+SESS-008940,CUST-00594,view,2026-06-24 11:37:40+00:00,MW-0010,Marlow Street,1000,menswear.tops.sweaters,105.99
+SESS-008940,CUST-00594,view,2026-06-24 11:42:26+00:00,MW-0020,Harbor & Finch,1010,menswear.tops.shirts,61.99
+SESS-008941,CUST-00160,view,2026-10-18 18:59:26+00:00,MW-0065,Greystone Tailoring,1040,menswear.footwear.shoes,163.99
+SESS-008941,CUST-00160,cart,2026-10-18 19:02:13+00:00,MW-0065,Greystone Tailoring,1040,menswear.footwear.shoes,163.99
+SESS-008941,CUST-00160,view,2026-10-18 19:03:14+00:00,MW-0074,Greystone Tailoring,1050,menswear.accessories.socks,17.99
+SESS-008942,CUST-00970,view,2026-07-12 12:22:30+00:00,MW-0035,Greystone Tailoring,1020,menswear.accessories.ties,52.99
+SESS-008942,CUST-00970,view,2026-07-12 12:27:40+00:00,MW-0011,Oakline,1000,menswear.tops.sweaters,53.99
+SESS-008942,CUST-00970,view,2026-07-12 12:31:48+00:00,MW-0089,Marlow Street,1060,menswear.outerwear.jackets,120.99
+SESS-008943,CUST-01050,view,2026-10-23 14:19:34+00:00,MW-0010,Marlow Street,1000,menswear.tops.sweaters,105.99
+SESS-008943,CUST-01050,view,2026-10-23 14:21:50+00:00,MW-0090,Oakline,1060,menswear.outerwear.jackets,112.99
+SESS-008943,CUST-01050,view,2026-10-23 14:26:00+00:00,MW-0087,Marlow Street,1060,menswear.outerwear.jackets,262.99
+SESS-008943,CUST-01050,cart,2026-10-23 14:26:44+00:00,MW-0087,Marlow Street,1060,menswear.outerwear.jackets,262.99
+SESS-008944,CUST-01325,view,2026-08-19 19:02:12+00:00,MW-0087,Marlow Street,1060,menswear.outerwear.jackets,262.99
+SESS-008944,CUST-01325,cart,2026-08-19 19:07:45+00:00,MW-0087,Marlow Street,1060,menswear.outerwear.jackets,262.99
+SESS-008944,CUST-01325,purchase,2026-08-19 19:13:56+00:00,MW-0087,Marlow Street,1060,menswear.outerwear.jackets,262.99
+SESS-008944,CUST-01325,view,2026-08-19 19:20:32+00:00,MW-0032,Marlow Street,1020,menswear.accessories.ties,57.99
+SESS-008944,CUST-01325,cart,2026-08-19 19:25:22+00:00,MW-0032,Marlow Street,1020,menswear.accessories.ties,57.99
+SESS-008944,CUST-01325,purchase,2026-08-19 19:30:07+00:00,MW-0032,Marlow Street,1020,menswear.accessories.ties,57.99
+SESS-008945,CUST-01293,view,2026-07-29 13:37:41+00:00,MW-0019,Greystone Tailoring,1010,menswear.tops.shirts,58.99
+SESS-008945,CUST-01293,cart,2026-07-29 13:42:40+00:00,MW-0019,Greystone Tailoring,1010,menswear.tops.shirts,58.99
+SESS-008945,CUST-01293,purchase,2026-07-29 13:47:06+00:00,MW-0019,Greystone Tailoring,1010,menswear.tops.shirts,58.99
+SESS-008945,CUST-01293,view,2026-07-29 13:52:12+00:00,MW-0077,Greystone Tailoring,1050,menswear.accessories.socks,12.99
+SESS-008946,CUST-00009,view,2026-11-30 15:44:39+00:00,MW-0104,Greystone Tailoring,1070,menswear.accessories.belts,54.99
+SESS-008946,CUST-00009,view,2026-11-30 15:49:23+00:00,MW-0024,Northcliff,1010,menswear.tops.shirts,76.99
+SESS-008947,CUST-01458,view,2026-10-18 13:42:37+00:00,MW-0001,Marlow Street,1000,menswear.tops.sweaters,106.99
+SESS-008947,CUST-01458,view,2026-10-18 13:43:56+00:00,MW-0093,Harbor & Finch,1060,menswear.outerwear.jackets,206.99
+SESS-008947,CUST-01458,cart,2026-10-18 13:44:34+00:00,MW-0093,Harbor & Finch,1060,menswear.outerwear.jackets,206.99
+SESS-008948,CUST-00247,view,2026-06-09 10:22:03+00:00,MW-0105,Harbor & Finch,1070,menswear.accessories.belts,44.99
+SESS-008948,CUST-00247,view,2026-06-09 10:22:57+00:00,MW-0087,Marlow Street,1060,menswear.outerwear.jackets,262.99
+SESS-008948,CUST-00247,cart,2026-06-09 10:23:34+00:00,MW-0087,Marlow Street,1060,menswear.outerwear.jackets,262.99
+SESS-008948,CUST-00247,purchase,2026-06-09 10:28:17+00:00,MW-0087,Marlow Street,1060,menswear.outerwear.jackets,262.99
+SESS-008948,CUST-00247,view,2026-06-09 10:30:53+00:00,MW-0051,Northcliff,1030,menswear.bottoms.trousers,83.99
+SESS-008948,CUST-00247,cart,2026-06-09 10:35:31+00:00,MW-0051,Northcliff,1030,menswear.bottoms.trousers,83.99
+SESS-008948,CUST-00247,purchase,2026-06-09 10:39:41+00:00,MW-0051,Northcliff,1030,menswear.bottoms.trousers,83.99
+SESS-008949,CUST-01233,view,2026-08-13 11:54:59+00:00,MW-0033,Oakline,1020,menswear.accessories.ties,56.99
+SESS-008949,CUST-01233,view,2026-08-13 11:58:27+00:00,MW-0079,Marlow Street,1050,menswear.accessories.socks,21.99
+SESS-008950,CUST-01485,view,2026-10-25 16:23:05+00:00,MW-0046,Marlow Street,1030,menswear.bottoms.trousers,43.99
+SESS-008950,CUST-01485,view,2026-10-25 16:28:32+00:00,MW-0059,Oakline,1040,menswear.footwear.shoes,210.99
+SESS-008951,CUST-00100,view,2026-06-10 13:07:49+00:00,MW-0092,Northcliff,1060,menswear.outerwear.jackets,238.99
+SESS-008951,CUST-00100,view,2026-06-10 13:12:24+00:00,MW-0080,Oakline,1050,menswear.accessories.socks,21.99
+SESS-008951,CUST-00100,cart,2026-06-10 13:15:59+00:00,MW-0080,Oakline,1050,menswear.accessories.socks,21.99
+SESS-008951,CUST-00100,purchase,2026-06-10 13:18:32+00:00,MW-0080,Oakline,1050,menswear.accessories.socks,21.99
+SESS-008952,CUST-01180,view,2026-09-05 09:38:07+00:00,MW-0029,Greystone Tailoring,1010,menswear.tops.shirts,53.99
+SESS-008952,CUST-01180,cart,2026-09-05 09:42:45+00:00,MW-0029,Greystone Tailoring,1010,menswear.tops.shirts,53.99
+SESS-008952,CUST-01180,purchase,2026-09-05 09:47:57+00:00,MW-0029,Greystone Tailoring,1010,menswear.tops.shirts,53.99
+SESS-008953,CUST-00571,view,2026-06-14 18:57:29+00:00,MW-0053,Marlow Street,1030,menswear.bottoms.trousers,63.99
+SESS-008953,CUST-00571,view,2026-06-14 19:02:58+00:00,MW-0070,Northcliff,1040,menswear.footwear.shoes,142.99
+SESS-008954,CUST-00606,view,2026-09-06 10:12:57+00:00,MW-0026,Marlow Street,1010,menswear.tops.shirts,43.99
+SESS-008954,CUST-00606,cart,2026-09-06 10:13:39+00:00,MW-0026,Marlow Street,1010,menswear.tops.shirts,43.99
+SESS-008954,CUST-00606,purchase,2026-09-06 10:18:59+00:00,MW-0026,Marlow Street,1010,menswear.tops.shirts,43.99
+SESS-008954,CUST-00606,view,2026-09-06 10:24:07+00:00,MW-0015,Greystone Tailoring,1000,menswear.tops.sweaters,53.99
+SESS-008955,CUST-00319,view,2026-09-23 15:55:45+00:00,MW-0092,Northcliff,1060,menswear.outerwear.jackets,238.99
+SESS-008956,CUST-01047,view,2026-10-22 14:25:31+00:00,MW-0090,Oakline,1060,menswear.outerwear.jackets,112.99
+SESS-008956,CUST-01047,cart,2026-10-22 14:31:48+00:00,MW-0090,Oakline,1060,menswear.outerwear.jackets,112.99
+SESS-008956,CUST-01047,purchase,2026-10-22 14:37:31+00:00,MW-0090,Oakline,1060,menswear.outerwear.jackets,112.99
+SESS-008957,CUST-01497,view,2026-09-21 09:18:53+00:00,MW-0024,Northcliff,1010,menswear.tops.shirts,76.99
+SESS-008958,CUST-00007,view,2026-12-03 14:25:08+00:00,MW-0005,Marlow Street,1000,menswear.tops.sweaters,86.99
+SESS-008958,CUST-00007,cart,2026-12-03 14:29:04+00:00,MW-0005,Marlow Street,1000,menswear.tops.sweaters,86.99
+SESS-008958,CUST-00007,view,2026-12-03 14:35:10+00:00,MW-0055,Marlow Street,1030,menswear.bottoms.trousers,72.99
+SESS-008958,CUST-00007,cart,2026-12-03 14:36:08+00:00,MW-0055,Marlow Street,1030,menswear.bottoms.trousers,72.99
+SESS-008959,CUST-00138,view,2026-10-01 15:40:19+00:00,MW-0033,Oakline,1020,menswear.accessories.ties,56.99
+SESS-008959,CUST-00138,cart,2026-10-01 15:42:46+00:00,MW-0033,Oakline,1020,menswear.accessories.ties,56.99
+SESS-008960,CUST-00872,view,2026-07-17 14:26:26+00:00,MW-0053,Marlow Street,1030,menswear.bottoms.trousers,63.99
+SESS-008960,CUST-00872,view,2026-07-17 14:32:01+00:00,MW-0060,Harbor & Finch,1040,menswear.footwear.shoes,73.99
+SESS-008961,CUST-00640,view,2026-10-20 13:18:29+00:00,MW-0002,Harbor & Finch,1000,menswear.tops.sweaters,128.99
+SESS-008962,CUST-00762,view,2026-09-15 13:08:38+00:00,MW-0060,Harbor & Finch,1040,menswear.footwear.shoes,73.99
+SESS-008963,CUST-00274,view,2026-12-06 20:42:34+00:00,MW-0083,Northcliff,1050,menswear.accessories.socks,24.99
+SESS-008964,CUST-01351,view,2026-07-05 11:45:41+00:00,MW-0061,Greystone Tailoring,1040,menswear.footwear.shoes,118.99
+SESS-008964,CUST-01351,view,2026-07-05 11:46:01+00:00,MW-0040,Harbor & Finch,1020,menswear.accessories.ties,45.99
+SESS-008964,CUST-01351,view,2026-07-05 11:49:55+00:00,MW-0001,Marlow Street,1000,menswear.tops.sweaters,106.99
+SESS-008965,CUST-01094,view,2026-08-11 15:32:48+00:00,MW-0036,Marlow Street,1020,menswear.accessories.ties,46.99
+SESS-008965,CUST-01094,cart,2026-08-11 15:33:56+00:00,MW-0036,Marlow Street,1020,menswear.accessories.ties,46.99
+SESS-008965,CUST-01094,purchase,2026-08-11 15:39:45+00:00,MW-0036,Marlow Street,1020,menswear.accessories.ties,46.99
+SESS-008965,CUST-01094,view,2026-08-11 15:45:22+00:00,MW-0029,Greystone Tailoring,1010,menswear.tops.shirts,53.99
+SESS-008965,CUST-01094,view,2026-08-11 15:45:50+00:00,MW-0051,Northcliff,1030,menswear.bottoms.trousers,83.99
+SESS-008965,CUST-01094,cart,2026-08-11 15:50:27+00:00,MW-0051,Northcliff,1030,menswear.bottoms.trousers,83.99
+SESS-008965,CUST-01094,purchase,2026-08-11 15:56:41+00:00,MW-0051,Northcliff,1030,menswear.bottoms.trousers,83.99
+SESS-008966,CUST-00827,view,2026-09-29 19:59:13+00:00,MW-0043,Harbor & Finch,1030,menswear.bottoms.trousers,47.99
+SESS-008966,CUST-00827,cart,2026-09-29 20:03:27+00:00,MW-0043,Harbor & Finch,1030,menswear.bottoms.trousers,47.99
+SESS-008966,CUST-00827,purchase,2026-09-29 20:05:53+00:00,MW-0043,Harbor & Finch,1030,menswear.bottoms.trousers,47.99
+SESS-008966,CUST-00827,view,2026-09-29 20:07:44+00:00,MW-0067,Marlow Street,1040,menswear.footwear.shoes,129.99
+SESS-008967,CUST-01232,view,2026-08-08 13:52:31+00:00,MW-0103,Northcliff,1070,menswear.accessories.belts,40.99
+SESS-008967,CUST-01232,view,2026-08-08 13:54:55+00:00,MW-0099,Harbor & Finch,1070,menswear.accessories.belts,23.99
+SESS-008967,CUST-01232,view,2026-08-08 13:55:51+00:00,MW-0085,Marlow Street,1060,menswear.outerwear.jackets,139.99
+SESS-008967,CUST-01232,cart,2026-08-08 14:02:22+00:00,MW-0085,Marlow Street,1060,menswear.outerwear.jackets,139.99
+SESS-008968,CUST-00822,view,2026-09-15 18:52:26+00:00,MW-0004,Greystone Tailoring,1000,menswear.tops.sweaters,116.99
+SESS-008968,CUST-00822,view,2026-09-15 18:54:46+00:00,MW-0015,Greystone Tailoring,1000,menswear.tops.sweaters,53.99
+SESS-008969,CUST-00648,view,2026-09-29 15:06:11+00:00,MW-0101,Marlow Street,1070,menswear.accessories.belts,41.99
+SESS-008970,CUST-00880,view,2026-08-02 10:03:15+00:00,MW-0104,Greystone Tailoring,1070,menswear.accessories.belts,54.99
+SESS-008970,CUST-00880,cart,2026-08-02 10:09:34+00:00,MW-0104,Greystone Tailoring,1070,menswear.accessories.belts,54.99
+SESS-008970,CUST-00880,purchase,2026-08-02 10:13:24+00:00,MW-0104,Greystone Tailoring,1070,menswear.accessories.belts,54.99
+SESS-008970,CUST-00880,view,2026-08-02 10:19:19+00:00,MW-0032,Marlow Street,1020,menswear.accessories.ties,57.99
+SESS-008970,CUST-00880,view,2026-08-02 10:20:37+00:00,MW-0041,Greystone Tailoring,1020,menswear.accessories.ties,34.99
+SESS-008971,CUST-00451,view,2026-07-31 09:59:00+00:00,MW-0026,Marlow Street,1010,menswear.tops.shirts,43.99
+SESS-008971,CUST-00451,cart,2026-07-31 10:05:13+00:00,MW-0026,Marlow Street,1010,menswear.tops.shirts,43.99
+SESS-008971,CUST-00451,view,2026-07-31 10:05:46+00:00,MW-0024,Northcliff,1010,menswear.tops.shirts,76.99
+SESS-008971,CUST-00451,cart,2026-07-31 10:06:56+00:00,MW-0024,Northcliff,1010,menswear.tops.shirts,76.99
+SESS-008971,CUST-00451,purchase,2026-07-31 10:10:28+00:00,MW-0024,Northcliff,1010,menswear.tops.shirts,76.99
+SESS-008971,CUST-00451,view,2026-07-31 10:11:12+00:00,MW-0063,Greystone Tailoring,1040,menswear.footwear.shoes,155.99
+SESS-008972,CUST-00196,view,2026-09-27 19:32:35+00:00,MW-0042,Northcliff,1020,menswear.accessories.ties,49.99
+SESS-008973,CUST-01469,view,2026-11-16 11:26:04+00:00,MW-0033,Oakline,1020,menswear.accessories.ties,56.99
+SESS-008973,CUST-01469,view,2026-11-16 11:30:46+00:00,MW-0019,Greystone Tailoring,1010,menswear.tops.shirts,58.99
+SESS-008973,CUST-01469,view,2026-11-16 11:32:23+00:00,MW-0088,Oakline,1060,menswear.outerwear.jackets,219.99
+SESS-008974,CUST-00677,view,2026-10-15 10:46:42+00:00,MW-0039,Marlow Street,1020,menswear.accessories.ties,30.99
+SESS-008974,CUST-00677,cart,2026-10-15 10:50:02+00:00,MW-0039,Marlow Street,1020,menswear.accessories.ties,30.99
+SESS-008974,CUST-00677,view,2026-10-15 10:54:36+00:00,MW-0080,Oakline,1050,menswear.accessories.socks,21.99
+SESS-008974,CUST-00677,cart,2026-10-15 10:58:26+00:00,MW-0080,Oakline,1050,menswear.accessories.socks,21.99
+SESS-008974,CUST-00677,purchase,2026-10-15 10:59:14+00:00,MW-0080,Oakline,1050,menswear.accessories.socks,21.99
+SESS-008974,CUST-00677,view,2026-10-15 10:59:46+00:00,MW-0091,Harbor & Finch,1060,menswear.outerwear.jackets,264.99
+SESS-008975,CUST-00575,view,2026-08-20 09:36:08+00:00,MW-0076,Oakline,1050,menswear.accessories.socks,15.99
+SESS-008975,CUST-00575,cart,2026-08-20 09:37:46+00:00,MW-0076,Oakline,1050,menswear.accessories.socks,15.99
+SESS-008975,CUST-00575,purchase,2026-08-20 09:41:26+00:00,MW-0076,Oakline,1050,menswear.accessories.socks,15.99
+SESS-008976,CUST-00052,view,2026-12-04 10:49:42+00:00,MW-0066,Greystone Tailoring,1040,menswear.footwear.shoes,159.99
+SESS-008976,CUST-00052,cart,2026-12-04 10:51:35+00:00,MW-0066,Greystone Tailoring,1040,menswear.footwear.shoes,159.99
+SESS-008976,CUST-00052,purchase,2026-12-04 10:53:04+00:00,MW-0066,Greystone Tailoring,1040,menswear.footwear.shoes,159.99
+SESS-008976,CUST-00052,view,2026-12-04 10:57:22+00:00,MW-0023,Northcliff,1010,menswear.tops.shirts,56.99
+SESS-008976,CUST-00052,cart,2026-12-04 11:01:25+00:00,MW-0023,Northcliff,1010,menswear.tops.shirts,56.99
+SESS-008976,CUST-00052,purchase,2026-12-04 11:03:31+00:00,MW-0023,Northcliff,1010,menswear.tops.shirts,56.99
+SESS-008977,CUST-01152,view,2026-06-30 10:21:15+00:00,MW-0094,Oakline,1060,menswear.outerwear.jackets,304.99
+SESS-008977,CUST-01152,cart,2026-06-30 10:26:54+00:00,MW-0094,Oakline,1060,menswear.outerwear.jackets,304.99
+SESS-008977,CUST-01152,purchase,2026-06-30 10:29:48+00:00,MW-0094,Oakline,1060,menswear.outerwear.jackets,304.99
+SESS-008977,CUST-01152,view,2026-06-30 10:31:33+00:00,MW-0025,Greystone Tailoring,1010,menswear.tops.shirts,69.99
+SESS-008978,CUST-00904,view,2026-11-10 21:20:14+00:00,MW-0056,Northcliff,1030,menswear.bottoms.trousers,81.99
+SESS-008978,CUST-00904,cart,2026-11-10 21:23:07+00:00,MW-0056,Northcliff,1030,menswear.bottoms.trousers,81.99
+SESS-008979,CUST-00276,view,2026-07-04 17:00:26+00:00,MW-0051,Northcliff,1030,menswear.bottoms.trousers,83.99
+SESS-008980,CUST-00093,view,2026-06-09 17:24:55+00:00,MW-0034,Greystone Tailoring,1020,menswear.accessories.ties,40.99
+SESS-008980,CUST-00093,cart,2026-06-09 17:30:57+00:00,MW-0034,Greystone Tailoring,1020,menswear.accessories.ties,40.99
+SESS-008980,CUST-00093,purchase,2026-06-09 17:35:15+00:00,MW-0034,Greystone Tailoring,1020,menswear.accessories.ties,40.99
+SESS-008981,CUST-01497,view,2026-10-06 20:09:30+00:00,MW-0094,Oakline,1060,menswear.outerwear.jackets,304.99
+SESS-008981,CUST-01497,cart,2026-10-06 20:13:33+00:00,MW-0094,Oakline,1060,menswear.outerwear.jackets,304.99
+SESS-008981,CUST-01497,purchase,2026-10-06 20:17:08+00:00,MW-0094,Oakline,1060,menswear.outerwear.jackets,304.99
+SESS-008981,CUST-01497,view,2026-10-06 20:18:39+00:00,MW-0008,Greystone Tailoring,1000,menswear.tops.sweaters,109.99
+SESS-008981,CUST-01497,view,2026-10-06 20:19:41+00:00,MW-0090,Oakline,1060,menswear.outerwear.jackets,112.99
+SESS-008981,CUST-01497,cart,2026-10-06 20:21:59+00:00,MW-0090,Oakline,1060,menswear.outerwear.jackets,112.99
+SESS-008982,CUST-00550,view,2026-08-22 15:16:00+00:00,MW-0094,Oakline,1060,menswear.outerwear.jackets,304.99
+SESS-008982,CUST-00550,view,2026-08-22 15:22:08+00:00,MW-0034,Greystone Tailoring,1020,menswear.accessories.ties,40.99
+SESS-008982,CUST-00550,view,2026-08-22 15:26:35+00:00,MW-0001,Marlow Street,1000,menswear.tops.sweaters,106.99
+SESS-008983,CUST-00798,view,2026-08-15 10:31:23+00:00,MW-0029,Greystone Tailoring,1010,menswear.tops.shirts,53.99
+SESS-008983,CUST-00798,view,2026-08-15 10:37:49+00:00,MW-0066,Greystone Tailoring,1040,menswear.footwear.shoes,159.99
+SESS-008983,CUST-00798,view,2026-08-15 10:40:11+00:00,MW-0091,Harbor & Finch,1060,menswear.outerwear.jackets,264.99
+SESS-008984,CUST-00979,view,2026-10-31 09:44:54+00:00,MW-0101,Marlow Street,1070,menswear.accessories.belts,41.99
+SESS-008984,CUST-00979,view,2026-10-31 09:51:28+00:00,MW-0031,Marlow Street,1020,menswear.accessories.ties,58.99
+SESS-008984,CUST-00979,cart,2026-10-31 09:54:47+00:00,MW-0031,Marlow Street,1020,menswear.accessories.ties,58.99
+SESS-008984,CUST-00979,purchase,2026-10-31 09:59:12+00:00,MW-0031,Marlow Street,1020,menswear.accessories.ties,58.99
+SESS-008985,CUST-01498,view,2026-10-03 13:21:39+00:00,MW-0061,Greystone Tailoring,1040,menswear.footwear.shoes,118.99
+SESS-008985,CUST-01498,view,2026-10-03 13:25:37+00:00,MW-0018,Greystone Tailoring,1010,menswear.tops.shirts,80.99
+SESS-008985,CUST-01498,view,2026-10-03 13:26:34+00:00,MW-0036,Marlow Street,1020,menswear.accessories.ties,46.99
+SESS-008986,CUST-00924,view,2026-09-08 16:55:36+00:00,MW-0082,Greystone Tailoring,1050,menswear.accessories.socks,17.99
+SESS-008986,CUST-00924,cart,2026-09-08 17:01:36+00:00,MW-0082,Greystone Tailoring,1050,menswear.accessories.socks,17.99
+SESS-008986,CUST-00924,view,2026-09-08 17:03:41+00:00,MW-0086,Marlow Street,1060,menswear.outerwear.jackets,254.99
+SESS-008986,CUST-00924,cart,2026-09-08 17:06:59+00:00,MW-0086,Marlow Street,1060,menswear.outerwear.jackets,254.99
+SESS-008986,CUST-00924,view,2026-09-08 17:11:43+00:00,MW-0029,Greystone Tailoring,1010,menswear.tops.shirts,53.99
+SESS-008987,CUST-00172,view,2026-07-28 17:49:48+00:00,MW-0028,Greystone Tailoring,1010,menswear.tops.shirts,74.99
+SESS-008987,CUST-00172,view,2026-07-28 17:54:44+00:00,MW-0039,Marlow Street,1020,menswear.accessories.ties,30.99
+SESS-008987,CUST-00172,view,2026-07-28 17:57:36+00:00,MW-0011,Oakline,1000,menswear.tops.sweaters,53.99
+SESS-008987,CUST-00172,cart,2026-07-28 18:02:09+00:00,MW-0011,Oakline,1000,menswear.tops.sweaters,53.99
+SESS-008988,CUST-00912,view,2026-09-19 17:30:59+00:00,MW-0001,Marlow Street,1000,menswear.tops.sweaters,106.99
+SESS-008989,CUST-00638,view,2026-07-03 15:30:41+00:00,MW-0075,Harbor & Finch,1050,menswear.accessories.socks,14.99
+SESS-008989,CUST-00638,cart,2026-07-03 15:33:06+00:00,MW-0075,Harbor & Finch,1050,menswear.accessories.socks,14.99
+SESS-008989,CUST-00638,view,2026-07-03 15:38:20+00:00,MW-0082,Greystone Tailoring,1050,menswear.accessories.socks,17.99
+SESS-008989,CUST-00638,cart,2026-07-03 15:44:44+00:00,MW-0082,Greystone Tailoring,1050,menswear.accessories.socks,17.99
+SESS-008989,CUST-00638,purchase,2026-07-03 15:48:53+00:00,MW-0082,Greystone Tailoring,1050,menswear.accessories.socks,17.99
+SESS-008989,CUST-00638,view,2026-07-03 15:53:02+00:00,MW-0025,Greystone Tailoring,1010,menswear.tops.shirts,69.99
+SESS-008990,CUST-01362,view,2026-10-02 10:40:18+00:00,MW-0065,Greystone Tailoring,1040,menswear.footwear.shoes,163.99
+SESS-008990,CUST-01362,view,2026-10-02 10:45:02+00:00,MW-0092,Northcliff,1060,menswear.outerwear.jackets,238.99
+SESS-008991,CUST-01422,view,2026-06-15 09:36:12+00:00,MW-0007,Greystone Tailoring,1000,menswear.tops.sweaters,46.99
+SESS-008991,CUST-01422,view,2026-06-15 09:39:37+00:00,MW-0051,Northcliff,1030,menswear.bottoms.trousers,83.99
+SESS-008992,CUST-00162,view,2026-10-02 16:37:19+00:00,MW-0067,Marlow Street,1040,menswear.footwear.shoes,129.99
+SESS-008992,CUST-00162,view,2026-10-02 16:39:03+00:00,MW-0097,Harbor & Finch,1070,menswear.accessories.belts,22.99
+SESS-008992,CUST-00162,view,2026-10-02 16:44:29+00:00,MW-0070,Northcliff,1040,menswear.footwear.shoes,142.99
+SESS-008992,CUST-00162,cart,2026-10-02 16:48:09+00:00,MW-0070,Northcliff,1040,menswear.footwear.shoes,142.99
+SESS-008993,CUST-00874,view,2026-06-26 13:02:35+00:00,MW-0038,Harbor & Finch,1020,menswear.accessories.ties,37.99
+SESS-008993,CUST-00874,cart,2026-06-26 13:06:15+00:00,MW-0038,Harbor & Finch,1020,menswear.accessories.ties,37.99
+SESS-008993,CUST-00874,view,2026-06-26 13:09:26+00:00,MW-0062,Harbor & Finch,1040,menswear.footwear.shoes,144.99
+SESS-008993,CUST-00874,cart,2026-06-26 13:12:01+00:00,MW-0062,Harbor & Finch,1040,menswear.footwear.shoes,144.99
+SESS-008993,CUST-00874,view,2026-06-26 13:17:20+00:00,MW-0008,Greystone Tailoring,1000,menswear.tops.sweaters,109.99
+SESS-008993,CUST-00874,cart,2026-06-26 13:17:54+00:00,MW-0008,Greystone Tailoring,1000,menswear.tops.sweaters,109.99
+SESS-008994,CUST-00390,view,2026-08-15 14:21:32+00:00,MW-0004,Greystone Tailoring,1000,menswear.tops.sweaters,116.99
+SESS-008994,CUST-00390,view,2026-08-15 14:26:27+00:00,MW-0019,Greystone Tailoring,1010,menswear.tops.shirts,58.99
+SESS-008994,CUST-00390,cart,2026-08-15 14:31:04+00:00,MW-0019,Greystone Tailoring,1010,menswear.tops.shirts,58.99
+SESS-008994,CUST-00390,purchase,2026-08-15 14:32:28+00:00,MW-0019,Greystone Tailoring,1010,menswear.tops.shirts,58.99
+SESS-008994,CUST-00390,view,2026-08-15 14:34:51+00:00,MW-0085,Marlow Street,1060,menswear.outerwear.jackets,139.99
+SESS-008994,CUST-00390,cart,2026-08-15 14:40:06+00:00,MW-0085,Marlow Street,1060,menswear.outerwear.jackets,139.99
+SESS-008995,CUST-00243,view,2026-07-05 18:23:14+00:00,MW-0019,Greystone Tailoring,1010,menswear.tops.shirts,58.99
+SESS-008995,CUST-00243,cart,2026-07-05 18:25:22+00:00,MW-0019,Greystone Tailoring,1010,menswear.tops.shirts,58.99
+SESS-008995,CUST-00243,purchase,2026-07-05 18:29:25+00:00,MW-0019,Greystone Tailoring,1010,menswear.tops.shirts,58.99
+SESS-008995,CUST-00243,view,2026-07-05 18:30:32+00:00,MW-0012,Marlow Street,1000,menswear.tops.sweaters,72.99
+SESS-008995,CUST-00243,view,2026-07-05 18:35:49+00:00,MW-0074,Greystone Tailoring,1050,menswear.accessories.socks,17.99
+SESS-008996,CUST-00596,view,2026-10-17 11:18:59+00:00,MW-0074,Greystone Tailoring,1050,menswear.accessories.socks,17.99
+SESS-008996,CUST-00596,view,2026-10-17 11:25:35+00:00,MW-0090,Oakline,1060,menswear.outerwear.jackets,112.99
+SESS-008996,CUST-00596,cart,2026-10-17 11:27:03+00:00,MW-0090,Oakline,1060,menswear.outerwear.jackets,112.99
+SESS-008996,CUST-00596,view,2026-10-17 11:29:36+00:00,MW-0039,Marlow Street,1020,menswear.accessories.ties,30.99
+SESS-008997,CUST-00236,view,2026-08-09 21:14:10+00:00,MW-0005,Marlow Street,1000,menswear.tops.sweaters,86.99
+SESS-008997,CUST-00236,view,2026-08-09 21:18:33+00:00,MW-0080,Oakline,1050,menswear.accessories.socks,21.99
+SESS-008998,CUST-00031,view,2026-08-23 12:13:34+00:00,MW-0101,Marlow Street,1070,menswear.accessories.belts,41.99
+SESS-008998,CUST-00031,cart,2026-08-23 12:20:02+00:00,MW-0101,Marlow Street,1070,menswear.accessories.belts,41.99
+SESS-008998,CUST-00031,view,2026-08-23 12:21:34+00:00,MW-0078,Northcliff,1050,menswear.accessories.socks,13.99
+SESS-008999,CUST-01190,view,2026-07-06 12:02:34+00:00,MW-0032,Marlow Street,1020,menswear.accessories.ties,57.99
+SESS-008999,CUST-01190,cart,2026-07-06 12:04:24+00:00,MW-0032,Marlow Street,1020,menswear.accessories.ties,57.99
+SESS-008999,CUST-01190,purchase,2026-07-06 12:08:26+00:00,MW-0032,Marlow Street,1020,menswear.accessories.ties,57.99
+SESS-008999,CUST-01190,view,2026-07-06 12:10:24+00:00,MW-0014,Oakline,1000,menswear.tops.sweaters,79.99
+SESS-008999,CUST-01190,cart,2026-07-06 12:14:47+00:00,MW-0014,Oakline,1000,menswear.tops.sweaters,79.99
+SESS-008999,CUST-01190,purchase,2026-07-06 12:21:13+00:00,MW-0014,Oakline,1000,menswear.tops.sweaters,79.99
+SESS-008999,CUST-01190,view,2026-07-06 12:25:17+00:00,MW-0063,Greystone Tailoring,1040,menswear.footwear.shoes,155.99
+SESS-009000,CUST-00150,view,2026-07-10 18:34:16+00:00,MW-0082,Greystone Tailoring,1050,menswear.accessories.socks,17.99
+SESS-009000,CUST-00150,view,2026-07-10 18:39:21+00:00,MW-0100,Oakline,1070,menswear.accessories.belts,47.99
+SESS-009000,CUST-00150,cart,2026-07-10 18:45:06+00:00,MW-0100,Oakline,1070,menswear.accessories.belts,47.99
+SESS-009000,CUST-00150,purchase,2026-07-10 18:48:58+00:00,MW-0100,Oakline,1070,menswear.accessories.belts,47.99
+SESS-009000,CUST-00150,view,2026-07-10 18:55:03+00:00,MW-0044,Greystone Tailoring,1030,menswear.bottoms.trousers,86.99

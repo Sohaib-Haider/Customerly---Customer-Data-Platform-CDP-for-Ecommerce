@@ -27,6 +27,8 @@ from __future__ import annotations
 
 import json
 import time
+import itertools
+import logging
 import threading
 from dataclasses import dataclass, field
 from typing import Any, Protocol, Literal
@@ -41,6 +43,34 @@ MAX_ATTEMPTS = 3  # 1 try + 2 retries for transient errors
 _RETRY_BACKOFF_SECONDS = (1.5, 3.0)
 _GEMINI_REQUEST_SLOTS = threading.BoundedSemaphore(MAX_CONCURRENT_LLM_REQUESTS)
 _MANUAL_REQUEST_SLOTS = threading.BoundedSemaphore(5)
+_KEY_SLOTS: dict[tuple[bool, int], threading.BoundedSemaphore] = {}
+_KEY_SLOTS_LOCK = threading.Lock()
+
+
+def _groq_generate(backend: dict, prompt: str) -> Any:
+    """Groq (OpenAI-compatible) call returning an object with ``.text`` like a Gemini response.
+
+    HTTP errors are raised as Gemini ``APIError`` so the same retry rules apply.
+    """
+    import types as _types
+    import urllib.error
+    import urllib.request
+    from google.genai import errors  # type: ignore
+    shape = ('Reply with only a JSON object: {"dataset_kind": string or null, "suggestions": [{"source_column": string, '
+             '"target_table": string or null, "target_column": string or null, "confidence": number 0-1, '
+             '"explanation": string, "resolution": "matched" | "uncertain" | "unsupported_schema"}]}')
+    body = json.dumps({"model": backend["model"], "temperature": 0, "response_format": {"type": "json_object"},
+                       "messages": [{"role": "system", "content": shape}, {"role": "user", "content": prompt}]}).encode()
+    request = urllib.request.Request("https://api.groq.com/openai/v1/chat/completions", data=body, method="POST",
+                                     headers={"Authorization": f"Bearer {backend['key']}", "Content-Type": "application/json",
+                                              "User-Agent": "customerly-mapping"})
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            data = json.loads(response.read())
+    except urllib.error.HTTPError as exc:
+        detail = scrub(exc.read().decode(errors="replace"))[:300]
+        raise errors.APIError(exc.code, {"error": {"code": exc.code, "message": detail}}) from None
+    return _types.SimpleNamespace(parsed=None, text=data["choices"][0]["message"]["content"])
 
 
 class LLMError(Exception):
@@ -183,6 +213,8 @@ not business event times: return null unless a target describes exactly that mom
 determine the meaning, or unsupported_schema ONLY when the meaning is clear but
 the supplied upload-mappable schema has no suitable target. Missing evidence or
 an ambiguous header is uncertain, not unsupported_schema. Explain the distinction.
+10. Activity/event files (visits, sessions, actions, views, clicks with a time) record what a shopper did. Product details shown in an event belong to the EVENT: brand -> events.brand, a numeric category id -> events.category_id, a category path/name -> events.category_code, a shown price -> events.price. The product identifier goes to products.source_product_id (it is linked through events.product_id). Never map an event file's columns to products.name, products.brand, products.category or products.unit_price — those belong to product catalogue files.
+11. A numeric or ID-like column (integer dtype, or a name ending in id, num or no) goes to an identifier field (*_id / source_*_id), never to a free-text name or category text field; a readable label or path goes to a text field, never to an *_id field.
 
 CANONICAL TARGETS (upload-mappable fields only)
 {targets}
@@ -207,9 +239,11 @@ class GeminiColumnClient:
                 "google-genai SDK is not installed "
                 "(pip install -r backend/requirements/base.txt)"
             ) from exc
-        from .config import api_key as env_api_key
 
-        key = api_key if api_key is not None else env_api_key()
+        from .config import backends as env_backends
+        found = [{'provider': 'gemini', 'key': api_key, 'model': model_name(model)}] if api_key is not None else env_backends(model)
+        key = found[0]['key'] if found else None
+        keys = found
         if not key:
             raise LLMUnavailable(
                 "GEMINI_API_KEY is not set — copy .env.example to .env and fill it, "
@@ -221,6 +255,30 @@ class GeminiColumnClient:
         self._client: Any = None
         self._client_lock = threading.Lock()
         self._request_slots = _MANUAL_REQUEST_SLOTS if manual_retry else _GEMINI_REQUEST_SLOTS
+        # One client and one 5-request slot pool per key; requests alternate between keys.
+        self._keys = keys
+        self._clients: dict[int, Any] = {}
+        self._turn = itertools.count()
+        self._manual = manual_retry
+
+    def _slot_and_client(self, index: int) -> tuple[Any, Any]:
+        """Request slots and a call(prompt, config) for key ``index``."""
+        if len(self._keys) == 1 and self._keys[0]['provider'] == 'gemini':
+            return self._request_slots, lambda prompt, config: self.client.models.generate_content(
+                model=self.model, contents=prompt, config=config)
+        backend = self._keys[index]
+        with _KEY_SLOTS_LOCK:
+            slots = _KEY_SLOTS.setdefault((self._manual, index), threading.BoundedSemaphore(MAX_CONCURRENT_LLM_REQUESTS))
+        if backend['provider'] == 'groq':
+            return slots, lambda prompt, config: _groq_generate(backend, prompt)
+        with self._client_lock:
+            if index not in self._clients:
+                self._clients[index] = self._genai.Client(api_key=backend['key'],
+                    http_options=self._genai.types.HttpOptions(timeout=30000,
+                        retry_options=self._genai.types.HttpRetryOptions(attempts=1)))
+        client = self._clients[index]
+        return slots, lambda prompt, config: client.models.generate_content(
+            model=backend['model'], contents=prompt, config=config)
 
     @property
     def client(self) -> Any:
@@ -233,8 +291,24 @@ class GeminiColumnClient:
                             retry_options=self._genai.types.HttpRetryOptions(attempts=1)))
         return self._client
 
-    def suggest(
-        self, pending: list[PendingColumn], catalog: SchemaCatalog, detection: KindDetection
+    def suggest(self, pending: list[PendingColumn], catalog: SchemaCatalog, detection: KindDetection) -> LLMOutcome:
+        """Try the first key (3 attempts); only if it fails, the next key, and so on."""
+        last: LLMError | None = None
+        tries = 0
+        for index in range(max(1, len(self._keys))):
+            try:
+                outcome = self._suggest_on(index, pending, catalog, detection)
+                outcome.attempts += tries
+                return outcome
+            except LLMError as exc:
+                tries += getattr(exc, 'attempts', MAX_ATTEMPTS)
+                exc.attempts = tries
+                last = exc
+                logging.getLogger(__name__).warning('AI mapping: key %s failed (%s); trying the next key.', index + 1, type(exc).__name__)
+        raise last or LLMError('AI mapping failed without a recorded error')
+
+    def _suggest_on(
+        self, index: int, pending: list[PendingColumn], catalog: SchemaCatalog, detection: KindDetection
     ) -> LLMOutcome:
         from google.genai import errors, types  # type: ignore
 
@@ -248,10 +322,9 @@ class GeminiColumnClient:
         for attempt in range(MAX_ATTEMPTS):
             try:
                 # Bound calls across all mapping threads in this Django process.
-                with self._request_slots:
-                    response = self.client.models.generate_content(
-                        model=self.model, contents=prompt, config=config
-                    )
+                slots, call = self._slot_and_client(index)
+                with slots:
+                    response = call(prompt, config)
                 parsed = self._parse(response)
                 outcome = self._to_outcome(parsed, pending)
                 outcome.attempts = attempt + 1

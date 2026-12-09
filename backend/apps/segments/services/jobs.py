@@ -18,9 +18,19 @@ from .results import SegmentError
 LEASE_MINUTES = 15
 
 
+def default_batch_size():
+    from django.conf import settings
+    return getattr(settings, 'SEGMENT_BATCH_SIZE', 200)
+
+
 def serialize(job):
-    return {name: getattr(job, name) for name in ('id', 'segment_key', 'status', 'total', 'processed',
+    data = {name: getattr(job, name) for name in ('id', 'segment_key', 'status', 'total', 'processed',
         'predicted', 'unavailable', 'reused', 'member_count', 'error_code', 'created_at', 'updated_at')}
+    from apps.ingestion.models import Batch
+    # Data saved after this preparation started is not reflected in its results.
+    data['stale'] = Batch.objects.filter(store_id=job.store_id, status='completed', updated_at__gt=job.created_at).exists()
+    data['waiting_for_worker'] = job.status == 'queued' and (timezone.now() - job.updated_at).total_seconds() > 10
+    return data
 
 
 def latest_jobs(store_id):
@@ -200,12 +210,12 @@ def process_batch(job, batch_size=100):
             total=current.total, members=current.member_count, status=current.status)
 
 
-def work_once(batch_size=100):
+def work_once(batch_size=None, size=None):
     job = claim()
     if job is None:
         return False
     try:
-        process_batch(job, batch_size)
+        process_batch(job, batch_size or size or default_batch_size())
     except Exception as exc:
         code = exc.code if isinstance(exc, SegmentError) else type(exc).__name__
         PreparationJob.objects.filter(id=job.id, lease_token=job.lease_token).update(status='failed',
@@ -213,3 +223,23 @@ def work_once(batch_size=100):
         progress('jobs.failed', 'Batch rolled back; retry resumes from the last committed checkpoint.',
             job_id=job.id, segment=job.segment_key, reason=code)
     return True
+
+
+def worker_loop(stopped, size=None):
+    """Claim and run preparation batches until ``stopped`` is set (dev-server thread)."""
+    import logging
+    from django.db import close_old_connections, connections
+    log = logging.getLogger(__name__)
+    while not stopped.is_set():
+        try:
+            close_old_connections()
+            found = work_once(size)
+        except Exception as exc:
+            # Never print connection strings or raw driver messages.
+            log.warning('Audience worker step failed (%s); retrying.', type(exc).__name__)
+            connections.close_all()
+            stopped.wait(5)
+            continue
+        if not found:
+            connections.close_all()
+            stopped.wait(1)

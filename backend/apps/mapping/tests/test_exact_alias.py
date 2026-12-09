@@ -184,3 +184,13 @@ def test_unknown_column_is_not_invented(csv_factory, tmp_path):
     assert mapping.has_target is False
     assert mapping.method == METHOD_NONE
     assert "llm_skipped" in (mapping.review_note or "")  # LLM disabled, human decides
+
+
+def test_web_activity_category_columns_map_to_events(tmp_path):
+    """Category Num / Category Path no longer both land on products.category."""
+    from apps.mapping.mapper import map_csv
+    path = tmp_path / "web_activity.csv"
+    path.write_text("Activity ID,SKU Code,Category Num,Category Path,Brand Seen\n1,A1,5,a.b,X\n", encoding="utf-8")
+    rows = {row.source_column: row for row in map_csv(path, use_llm=False).mappings}
+    assert (rows["Category Num"].target_table, rows["Category Num"].target_column) == ("events", "category_id")
+    assert (rows["Category Path"].target_table, rows["Category Path"].target_column) == ("events", "category_code")

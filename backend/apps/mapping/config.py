@@ -32,7 +32,7 @@ DEFAULT_MODEL = "gemini-3.8-flash"
 LLM_CONFIDENCE_HIGH = 0.85  # >= this => status "suggested"; below => "needs_review"
 LLM_CONFIDENCE_MIN = 0.50  # below this a suggestion is discarded as "unmapped"
 MAX_COLUMNS_PER_PROMPT = 1  # One column per synchronous request; retain file/schema context.
-MAX_CONCURRENT_LLM_REQUESTS = 5  # Finish this group before scheduling the next.
+MAX_CONCURRENT_LLM_REQUESTS = 3  # Finish this group before scheduling the next.
 PROFILE_SAMPLE_ROWS = 2000  # rows scanned locally for safe metadata
 ROW_SCAN_CAP = 50_000  # row-count scan cap for very large files
 
@@ -78,6 +78,38 @@ def api_key() -> str | None:
     return key or None
 
 
+def api_keys() -> list[str]:
+    """Every configured Gemini key (GEMINI_API_KEY, GEMINI_API_KEY_2); each runs its own group of requests."""
+    load_env()
+    keys = [os.environ.get(name, "").strip() for name in ("GEMINI_API_KEY", "GEMINI_API_KEY_2")]
+    return list(dict.fromkeys(key for key in keys if key))
+
+
+KEY_NAMES = ("GEMINI_API_KEY", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3", "GROQ_API_KEY")
+
+
+def backends(model: str | None = None) -> list[dict]:
+    """Every configured key with its provider and model; each runs its own group of requests."""
+    load_env()
+    env = lambda name: os.environ.get(name, "").strip()
+    found = [("groq", env("GROQ_API_KEY"), env("GROQ_MODEL") or "openai/gpt-oss-120b"),
+             ("gemini", env("GEMINI_API_KEY"), model_name(model)),
+             ("gemini", env("GEMINI_API_KEY_2"), model_name(model)),
+             ("gemini", env("GEMINI_API_KEY_3"), env("GEMINI_MODEL_3") or "gemini-3.1-flash-lite")]
+
+    seen, result = set(), []
+    for provider, key, name in found:
+        if key and key not in seen:
+            seen.add(key)
+            result.append({"provider": provider, "key": key, "model": name})
+    return result
+
+
+def llm_parallel() -> int:
+    """Requests sent at once: one group of MAX_CONCURRENT_LLM_REQUESTS per key."""
+    return MAX_CONCURRENT_LLM_REQUESTS  # keys are tried one after another per request
+
+
 def model_name(override: str | None = None) -> str:
     """Gemini model to use: explicit override > GEMINI_MODEL > default."""
     if override:
@@ -93,7 +125,8 @@ def scrub(text: str) -> str:
     messages, but SDK exception text is third-party, so anything surfaced to
     the user passes through here first.
     """
-    key = os.environ.get("GEMINI_API_KEY", "").strip()
-    if key and key in text:
-        return text.replace(key, "[REDACTED]")
+    for name in KEY_NAMES:
+        key = os.environ.get(name, "").strip()
+        if key and key in text:
+            text = text.replace(key, "[REDACTED]")
     return text

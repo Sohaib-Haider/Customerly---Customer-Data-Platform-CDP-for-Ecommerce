@@ -188,21 +188,14 @@ def test_transaction_failure_rolls_back_all_business_records(client):
     assert Batch.objects.get(id=body["id"]).status == "validated"
 
 
-def test_prediction_failure_keeps_import_and_can_retry(client):
+def test_saving_runs_no_predictions_and_completes(client):
     body = mapped(client, [("c.csv", "customer\n001\n")])
     body = review(client, body, {"c.csv": [("customer", "customers", "source_customer_id")]}, segment_options={"churn": {"enabled": True}})
     assert validate(client, body).status_code == 200
-    with patch("apps.ingestion.jobs.execute_customer", side_effect=RuntimeError("offline")):
-        saved = process(client, body)
-    assert saved.status_code == 200 and saved.json()["status"] == "segments_failed"
-    assert SegmentJob.objects.get().attempts == 1
-    with connection.cursor() as cursor:
-        cursor.execute("SELECT count(*) FROM customers")
-        assert cursor.fetchone()[0] == 1
-    with patch("apps.ingestion.jobs.execute_customer", return_value={"status": "unavailable", "reasons": [{"code": "data_unavailable"}]}):
-        retry = client.post(f'/api/ingestion/batches/{body["id"]}/retry-segments/', {"revision": body["revision"]}, format="json")
-    assert retry.json()["status"] == "completed"
-    assert SegmentJob.objects.get().attempts == 2
+    saved = process(client, body)
+    assert saved.status_code == 200 and saved.json()["status"] == "completed"
+    assert SegmentJob.objects.count() == 0
+    assert client.post(f'/api/ingestion/batches/{body["id"]}/retry-segments/', {"revision": body["revision"]}, format="json").status_code == 404
 
 
 @pytest.mark.parametrize("value", ["nan", "Infinity", "1.5", "99999999999999999999999999"])
@@ -299,20 +292,15 @@ def test_stored_file_checksum_prevents_modified_data(client):
     assert validate(client, body).status_code == 422
 
 
-def test_model_unavailable_is_retryable_and_worker_resumes(client):
+def test_saving_clears_old_predictions_for_changed_customers(client):
+    from apps.segments.models import SegmentPrediction
     body = mapped(client, [("c.csv", "customer\n001\n")])
-    body = review(client, body, {"c.csv": [("customer", "customers", "source_customer_id")]}, segment_options={"churn": {"enabled": True}})
+    body = review(client, body, {"c.csv": [("customer", "customers", "source_customer_id")]})
     assert validate(client, body).status_code == 200
-    with patch("apps.ingestion.jobs.execute_customer", return_value={"status": "unavailable", "reasons": [{"code": "invalid_artifact"}]}):
-        assert process(client, body).json()["status"] == "segments_failed"
-    from apps.ingestion.jobs import run_jobs
-    with patch("apps.ingestion.jobs.execute_customer", return_value={"status": "predicted", "reasons": []}):
-        assert run_jobs(retry_failed=True) == 1
-    assert Batch.objects.get(id=body["id"]).status == "completed"
-    Batch.objects.filter(id=body["id"]).update(status="segments_pending")
-    assert run_jobs() == 0
-    assert Batch.objects.get(id=body["id"]).status == "completed"
-
+    with patch("apps.segments.models.SegmentPrediction.objects") as predictions:
+        assert process(client, body).status_code == 200
+    predictions.filter.assert_called()
+    assert str(predictions.filter.call_args.kwargs["store_id"]) == STORE
 
 def test_clv_requires_currency_and_date(client):
     source_id = source(client, currency="USD", profile="transactions")
@@ -350,19 +338,13 @@ def test_job_api_and_source_aware_kpi_metadata(client):
     body = mapped(client, [("c.csv", "customer\n001\n")])
     body = review(client, body, {"c.csv": [("customer", "customers", "source_customer_id")]}, segment_options={"churn": {"enabled": True}})
     assert validate(client, body).status_code == 200
-    with patch("apps.ingestion.jobs.execute_customer", return_value={"status": "predicted", "reasons": []}):
-        assert process(client, body).status_code == 200
-    response = client.get(f'/api/ingestion/batches/{body["id"]}/jobs/', {"limit": 1})
-    assert response.status_code == 200
-    assert response.json()["count"] == 1
-    assert response.json()["results"][0]["attempts"] == 1
+    assert process(client, body).status_code == 200
     from apps.analytics.kpis.engine import run_card
     from apps.analytics.kpis.cards import CARDS
     with patch("apps.analytics.kpis.engine._rows", return_value=[{"source": "shop", "revenue": 20.5}]):
         card = run_card(connection, CARDS[0], store_id=STORE)
     assert card["results"]["shop"]["revenue"] == 20.5
     assert card["sources"]["shop"]["currency"] == "GBP"
-    client.credentials(HTTP_AUTHORIZATION="Bearer " + token(OTHER_STORE, OTHER_USER))
     assert client.get(f'/api/ingestion/batches/{body["id"]}/jobs/').status_code == 404
 
 
@@ -427,7 +409,7 @@ def test_new_import_skips_existing_customers_and_keeps_original_values_and_times
     assert skipped.status_code == 200, skipped.data
     assert skipped.data['report']['counts'] == {}
     assert skipped.data['report']['skipped_existing'] == {'customers': 1}
-    assert skipped.data['report']['affected_customers'] == skipped.data['report']['segment_jobs'] == 0
+    assert skipped.data['report']['affected_customers'] == 0
 
 
 def test_browser_progress_upload_multipart_blob_is_accepted(client):
@@ -442,3 +424,21 @@ def test_browser_progress_upload_multipart_blob_is_accepted(client):
     assert response.status_code == 201, response.data
     assert response.data['files'][0]['name'] == 'customers.csv'
     assert response.data['status'] == 'uploaded'
+
+
+def test_uploaded_source_shows_every_kpi_with_a_value_whatever_its_profile(client):
+    from apps.analytics.kpis.engine import run_card
+    from apps.analytics.kpis.cards import CARDS
+    source(client, profile="generic")
+    with patch("apps.analytics.kpis.engine._rows", return_value=[{"source": "shop", "revenue": 20.5}]):
+        card = run_card(connection, CARDS[0], store_id=STORE)
+    assert card["results"]["shop"]["revenue"] == 20.5 and "shop" not in card["unavailable"]
+    with patch("apps.analytics.kpis.engine._rows", return_value=[{"source": "shop", "revenue": None}]):
+        card = run_card(connection, CARDS[0], store_id=STORE)
+    assert card["unavailable"]["shop"] == "No data for this source."
+
+
+def test_region_breakdown_is_available(client):
+    from apps.analytics.kpis.cards import CARDS, breakdown_sql
+    card = next(item for item in CARDS if "region" in item.dimensions)
+    assert "dim" in breakdown_sql(card, "region")

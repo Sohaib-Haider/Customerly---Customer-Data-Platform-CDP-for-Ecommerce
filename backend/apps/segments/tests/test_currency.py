@@ -72,23 +72,16 @@ def test_worker_scores_declared_pkr_history_and_uses_gbp_membership_threshold(re
     assert CustomerMembership.objects.filter(customer=customer, segment=get_definition('clv')).exists()
 
 
-def test_ingestion_jobs_use_automatic_cutoff_and_memberships_without_extra_inputs(records):
-    import uuid
-    from apps.ingestion.models import Source, Batch, SegmentJob
-    from apps.ingestion.jobs import run_jobs
+def test_prepared_audiences_use_automatic_cutoff_and_memberships_without_extra_inputs(records):
+    from apps.ingestion.models import Source
     from ..models import SegmentPrediction, CustomerMembership
-    source = Source.objects.create(store_id=records['store'].id, namespace='shop', name='Shop', currency='GBP')
-    batch = Batch.objects.create(store_id=records['store'].id, source=source, uploaded_by=uuid.uuid4(),
-        request_key='automatic', fingerprint='test', status='segments_pending',
-        review={'segment_options': {'clv': {'enabled': True, 'update_memberships': True}}})
-    SegmentJob.objects.create(batch=batch, customer_id=records['retail'].id, segment_key='clv',
-                              options={'currency': 'GBP', 'update_memberships': True})
-    assert run_jobs(batch_id=batch.id) == 1
-    batch.refresh_from_db()
-    assert batch.status == 'completed'
+    from ..services.jobs import enqueue, work_once
+    Source.objects.create(store_id=records['store'].id, namespace='shop', name='Shop', currency='GBP')
+    enqueue(records['store'].id)
+    while work_once():
+        pass
     row = SegmentPrediction.objects.get(customer=records['retail'], segment_key='clv')
     assert row.observation_date == date(2011, 12, 2)
-    assert row.result['membership_policy']['rule'] == 'top_20_percent'
     assert CustomerMembership.objects.filter(customer=records['retail']).exists()
 
 

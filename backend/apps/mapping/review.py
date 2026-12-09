@@ -25,6 +25,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
 
+from .aliases import alias_requires
 from .detect import KINDS
 from .models import (
     METHOD_MANUAL,
@@ -115,8 +116,10 @@ def _set_target(
     # Human-verified target: confidence reflects certainty of the reviewer,
     # not the model's.
     mapping.confidence = 1.0
-    if field_.requires:
-        mapping.requires = list(dict.fromkeys([*mapping.requires, *field_.requires]))
+    # Requirements are rebuilt for the chosen target: its own (e.g. a
+    # relationship) plus any an alias documents for this exact column name.
+    # Never carried over from an earlier suggestion.
+    mapping.requires = list(dict.fromkeys([*field_.requires, *alias_requires(source_column, table, column)]))
     changes.append(
         f"set {source_column} -> {table}.{column} (approved"
         + (f"; was {before}" if before else "")

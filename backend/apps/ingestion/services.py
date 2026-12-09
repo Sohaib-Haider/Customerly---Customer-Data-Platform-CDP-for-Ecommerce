@@ -1,5 +1,6 @@
 """Durable upload, review, validation and transaction orchestration."""
 import hashlib
+import time
 import json
 from pathlib import Path
 import tempfile
@@ -15,8 +16,9 @@ from core.api import read_csv_upload, InputTooLarge
 from apps.mapping.mapper import map_csv
 from apps.mapping.models import MappingResult
 from apps.mapping.review import apply_decisions, ReviewError
-from .compiler import compile_batch, save_records, selection, NATURAL, fetch
-from .models import Batch, UploadFile, Source, ReviewVersion, SegmentJob
+from .compiler import compile_batch, save_records, selection, NATURAL, fetch, fetch_many
+from .relationships import suggest_links, auto_links
+from .models import Batch, UploadFile, Source, ReviewVersion
 from .storage import storage
 from .activity import emit, file_progress
 from .limits import MAX_BATCH_BYTES, MAX_BATCH_FILES
@@ -199,7 +201,9 @@ def map_batch(principal, batch_id, revision, use_llm=True, restart=False, resume
                 raise Conflict('A newer mapping operation owns this batch.')
             document = result.to_dict()
             document = finalize_mapping_progress(document, progress_for_document(document))
-            file.document, file.approved_document, file.status = document, {}, 'mapped'
+            file.document, file.approved_document = document, {}
+            file.document = {**document, 'links': auto_links(file)}  # links are part of mapping
+            file.status = 'mapped'
             file.save(update_fields=['document', 'approved_document', 'status'])
             canonical_upload(file, batch, 'mapped')
             ai_error = bool(result.llm_info.get('error')) and use_llm
@@ -257,10 +261,18 @@ def review_batch(principal, batch_id, revision, files, segment_options):
                     approve_exact=decisions["approve_exact"], approve_suggested=decisions["approve_suggested"])
             except ReviewError as exc:
                 raise ValidationError({"review": str(exc)}) from None
-            targets = [(item.target_table, item.target_column) for item in result.mappings if item.status == "approved"]
-            if len(targets) != len(set(targets)):
-                raise ValidationError("Approved mappings contain duplicate canonical targets.")
+            clashes = duplicate_targets(result.mappings)
+            if clashes:
+                raise ValidationError("; ".join(
+                    f"{file.original_name}: {' and '.join(repr(name) for name in names)} both map to {target}. Keep one."
+                    for target, names in clashes.items()))
             file.approved_document = result.to_dict()
+            # Message files need the channel calculation; add it whenever it is safe
+            # (every channel value is understood), even if the saved review left it out.
+            from .relationships import channel_fix
+            channel, _ = channel_fix(file, decisions)
+            if channel:
+                decisions["calculations"] = [*decisions["calculations"], channel]
             selection(file, decisions)  # validate relationship/calculation requests immediately
             file.status = "reviewed"
             file.save(update_fields=["approved_document", "status"])
@@ -277,6 +289,15 @@ def review_batch(principal, batch_id, revision, files, segment_options):
         return batch
 
 
+def duplicate_targets(mappings):
+    """Approved columns of one file that share a database column: {"table.column": [source columns]}."""
+    by_target = {}
+    for item in mappings:
+        if item.status == "approved":
+            by_target.setdefault(f"{item.target_table}.{item.target_column}", []).append(item.source_column)
+    return {target: names for target, names in by_target.items() if len(names) > 1}
+
+
 def validate_batch(principal, batch_id, revision):
     with transaction.atomic():
         batch = batch_for(principal, batch_id, lock=True)
@@ -287,13 +308,19 @@ def validate_batch(principal, batch_id, revision):
             raise Conflict('Mapping must finish before checking data issues.')
         if not batch.review:
             raise Conflict("Review the mappings and relationships first.")
+        from .inspection import scan_batch
+        started = time.monotonic()
         try:
+            scan = scan_batch(batch)
+            emit(batch, 'preprocessing', 'preprocessing.scanned', 'Checked the selected columns for issues.', metadata=scan['totals'])
             records, report = compile_batch(batch, progress=lambda file, report: file_progress(batch, file, report))
         except ValidationError as exc:
             batch.status = "validation_failed"
-            batch.report = {"errors": serializable(exc.detail)}
+            batch.report = {"errors": serializable(exc.detail), "scan": locals().get('scan')}
             batch.save()
             return batch, False
+        report["scan"] = scan
+        report["summary"]["seconds"] = round(time.monotonic() - started, 2)
         batch.status, batch.report = "validated", report
         batch.save()
         return batch, True
@@ -321,57 +348,81 @@ def process_batch(principal, batch_id, revision):
         for table in ("orders", "events", "message_sends", "coupon_redemptions"):
             customers.update(item["customer_id"] for item in records[table].values() if item.get("customer_id") and item.get("_inserted"))
             customers.update(item["_previous_customer_id"] for item in records[table].values() if item.get("_previous_customer_id") and item.get("_inserted"))
-        for item in records["order_items"].values():
-            if not item.get("_inserted"):
-                continue
-            for order_id in {item["order_id"], item.get("_previous_order_id", item["order_id"])}:
-                order = fetch("orders", '"id" = %s AND "store_id" = %s', [order_id, str(batch.store_id)])
-                if order:
-                    customers.add(str(order[0]["customer_id"]))
-        jobs = 0
-        for customer_id in sorted(customers):
-            for key, options in batch.review["segment_options"].items():
-                if not options.get("enabled", True):
-                    continue
-                job_options = {name: value for name, value in options.items() if name != "enabled"}
-                if key == "clv":
-                    job_options["currency"] = batch.source.currency
-                SegmentJob.objects.get_or_create(batch=batch, customer_id=customer_id, segment_key=key,
-                                                 defaults={"options": job_options})
-                jobs += 1
+        order_ids = {order_id for item in records["order_items"].values() if item.get("_inserted")
+                     for order_id in (item["order_id"], item.get("_previous_order_id", item["order_id"]))}
+        # One bulk lookup for every order touched, instead of one query per line.
+        for order in fetch_many("orders", "id", sorted(order_ids), '"store_id" = %s', [str(batch.store_id)]):
+            customers.add(str(order["customer_id"]))
+        # Saved data changed for these customers: their old predictions are
+        # cleared so the next Prepare audiences recomputes them.
+        clear_predictions(batch.store_id, customers)
         with connection.cursor() as cursor:
             for file in batch.files.all():
                 cursor.execute("DELETE FROM ingestion_column_mappings WHERE upload_id = %s", [str(file.upload_id)])
                 document = MappingResult.from_dict(file.approved_document)
-                for item in document.mappings:
-                    if item.status == "approved" and item.has_target:
-                        cursor.execute("""INSERT INTO ingestion_column_mappings
-                            (id, upload_id, source_column, target_table, target_column, confidence, created_at)
-                            VALUES (%s, %s, %s, %s, %s, %s, %s)""",
-                            [str(uuid.uuid4()), str(file.upload_id), item.source_column, item.target_table,
-                             item.target_column, item.confidence, batch.updated_at])
+                rows = [[str(uuid.uuid4()), str(file.upload_id), item.source_column, item.target_table,
+                         item.target_column, item.confidence, batch.updated_at]
+                        for item in document.mappings if item.status == "approved" and item.has_target]
+                if rows:
+                    cursor.executemany("""INSERT INTO ingestion_column_mappings
+                        (id, upload_id, source_column, target_table, target_column, confidence, created_at)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s)""", rows)
                 file.status = "saved"
                 file.save(update_fields=["status"])
                 canonical_upload(file, batch, "saved")
-        batch.report = {**report, "affected_customers": len(customers), "segment_jobs": jobs}
-        batch.status = "segments_pending" if jobs else "completed"
+        batch.report = {**report, "scan": (batch.report or {}).get("scan"), "affected_customers": len(customers)}
+        batch.status = "completed"
         batch.save()
-        emit(batch, "segmentation", "segmentation.queued" if jobs else "segmentation.skipped",
-             "Prediction work queued after saving." if jobs else "No prediction work was requested or needed.",
-             metadata={"jobs": jobs, "affected_customers": len(customers)})
-        # Durable jobs are committed first. The HTTP layer runs them afterwards;
-        # a worker can also resume pending work if the request/server disappears.
+        emit(batch, "saving", "saving.completed", "Saved. Prepare audiences to update predictions.",
+             level="success", metadata={"affected_customers": len(customers)})
         return batch
 
 
-MAX_COLUMN_RETRIES = 3
+def clear_predictions(store_id, customers):
+    """Drop churn/CLV results and memberships for customers whose data changed."""
+    if not customers:
+        return
+    from apps.segments.models import CustomerMembership, PreparationJob, SegmentPrediction
+    ids = sorted(customers)
+    SegmentPrediction.objects.filter(store_id=store_id, customer_id__in=ids).delete()
+    CustomerMembership.objects.filter(store_id=store_id, customer_id__in=ids).delete()
+    if PreparationJob.objects.filter(store_id=store_id, status__in=["queued", "running"]).exists():
+        from apps.segments.services.logging import progress
+        progress("jobs.stale", "New data saved during preparation; run Prepare audiences again.")
+
+
+# Retry buttons are unlimited. The 3-attempt limit is per request, inside the AI client.
 TERMINAL_FILE_STATUSES = {'mapped', 'reviewed', 'validated', 'validation_failed', 'saved', 'completed', 'segments_pending', 'segments_failed'}
 # Only files in these states can still have columns waiting for a mapping run.
 RESUMABLE_FILE_STATUSES = {'uploaded', 'mapping', 'mapping_failed'}
 # Batch states that claim mapping is complete; they must not coexist with unfinished files.
-SETTLED_BATCH_STATUSES = {'mapping', 'mapped', 'reviewed', 'validated', 'validation_failed'}
+SETTLED_BATCH_STATUSES = {'mapping', 'mapping_failed', 'mapped', 'reviewed', 'validated', 'validation_failed'}
 FILE_PASS_MARKER = '__file__'  # whole-file pending work in mapping_file_states
 JOB_STATUSES = ["pending", "completed", "failed", "superseded"]
+
+
+def unskip_retried(batch, file, columns):
+    """A retried column that now has a target imports again: drop the Skip saved while it had failed."""
+    mapped = {row['source_column']: row for row in (file.document or {}).get('mappings', [])
+              if row.get('source_column') in set(columns) and row.get('target_table') and row.get('target_column')
+              and not str(row.get('review_note') or '').startswith('target_collision:')}
+    changed = False
+    for saved in (batch.review or {}).get('files', []):
+        skipped = set(saved.get('reject', [])) & set(mapped) if str(saved.get('file_id')) == str(file.id) else set()
+        if skipped:
+            saved['reject'] = [name for name in saved['reject'] if name not in skipped]
+            targets = [item for item in saved.get('set_targets', []) if item.get('source_column') not in skipped]
+            saved['set_targets'] = targets + [{'source_column': name, 'target_table': mapped[name]['target_table'],
+                                               'target_column': mapped[name]['target_column']} for name in sorted(skipped)]
+            changed = True
+    if changed:
+        batch.save(update_fields=['review', 'updated_at'])
+    return changed
+
+
+def has_failed_rows(batch):
+    """Any column whose AI request failed, including ones the saved review set to Skip."""
+    return any(_mapping_row_failed(row) for file in batch.files.all() for row in (file.document or {}).get('mappings', []))
 
 
 def _mapping_row_failed(row):
@@ -397,9 +448,13 @@ def mapping_file_states(batch, files=None):
     file are unresolved, retryable columns (``failed``), never resumable ones.
     """
     states = []
+    reviewed = {str(item.get('file_id')): item for item in ((batch.review or {}).get('files') or [])}
     for file in _files(batch, files):
         document = file.document or {}
         progress = document.get('mapping_progress') or {}
+        # A failed column the saved review skips or maps by hand is settled by the user.
+        saved = reviewed.get(str(file.id)) or {}
+        decided = {*(saved.get('reject') or []), *(item.get('source_column') for item in saved.get('set_targets') or [])}
         rows = {row.get('source_column'): row for row in document.get('mappings') or []}
         columns = list(dict.fromkeys([*(document.get('source', {}).get('columns') or []), *rows.keys()]))
         open_file = file.status in RESUMABLE_FILE_STATUSES
@@ -413,11 +468,13 @@ def mapping_file_states(batch, files=None):
             leftover = name in active or name in pending
             if open_file and name in active:
                 state = 'running'
+            elif (_mapping_row_failed(row) or name in failed) and name in decided and not open_file:
+                state = 'completed'
             elif _mapping_row_failed(row) or name in failed:
                 state = 'failed'
             elif open_file and name in pending:
                 state = 'pending'
-            elif not open_file and leftover and not (row.get('target_table') or row.get('target_column')):
+            elif not open_file and leftover and name not in decided and not (row.get('target_table') or row.get('target_column')):
                 state = 'failed'
             elif _row_attempted(row, completed) or not open_file:
                 state = 'completed'
@@ -547,13 +604,16 @@ def settle_leftover_progress(document):
                                                 'active_columns': [], 'completed_columns': completed})
 
 
-def _reconcile_stale_lease(batch, latest_event=None):
+def _reconcile_stale_lease(batch, latest_event=None, force=False):
+    """Pause a dead mapping run. ``force`` is used by a worker that knows the run's owner died."""
     from .models import Batch as BatchModel
-    if not batch.active_operation_id or batch.active_stage != 'mapping' or mapping_heartbeat_alive(batch, latest_event=latest_event):
+    if not batch.active_operation_id or batch.active_stage != 'mapping' or (
+            not force and mapping_heartbeat_alive(batch, latest_event=latest_event)):
         return False
     with transaction.atomic():
         locked = BatchModel.objects.select_for_update().get(id=batch.id)
-        if not locked.active_operation_id or locked.active_stage != 'mapping' or mapping_heartbeat_alive(locked):
+        if not locked.active_operation_id or locked.active_stage != 'mapping' or (
+                not force and mapping_heartbeat_alive(locked)):
             return False
         for file in locked.files.select_for_update().order_by('id'):
             document = file.document or {}
@@ -582,7 +642,7 @@ def _reconcile_stale_lease(batch, latest_event=None):
         locked.active_operation_id, locked.active_stage, locked.operation_started_at = None, '', None
         locked.save(update_fields=['active_operation_id', 'active_stage', 'operation_started_at', 'updated_at'])
         emit(locked, 'mapping', 'mapping.interrupted',
-             'Mapping stopped sending updates. Unfinished columns are paused until you resume mapping.',
+             'Mapping stopped sending updates. Unfinished columns continue automatically.',
              level='warning', metadata={'run_state': 'interrupted'})
         batch.active_operation_id = locked.active_operation_id
         batch.active_stage = locked.active_stage
@@ -608,7 +668,7 @@ def _repair_inconsistent_mapping(batch, files=None):
     unfinished = [file for file in files if file.status in {'mapping', 'mapping_failed'}]
     stale_status = bool(unfinished) and batch.status != 'mapping_failed'
     # A dead run can also leave the batch saying "mapping" after every file settled.
-    stuck_running = (batch.status == 'mapping' and bool(files)
+    stuck_running = (batch.status in {'mapping', 'mapping_failed'} and bool(files)
                      and all(file.status in TERMINAL_FILE_STATUSES for file in files))
     if not needs_settle and not stale_status and not stuck_running:
         return False
@@ -634,7 +694,7 @@ def _repair_inconsistent_mapping(batch, files=None):
         if unfinished_names and locked.status != 'mapping_failed':
             locked.status = 'mapping_failed'
             locked.save(update_fields=['status', 'updated_at'])
-        elif not unfinished_names and locked.status == 'mapping' and all(
+        elif not unfinished_names and locked.status in {'mapping', 'mapping_failed'} and all(
                 file.status in TERMINAL_FILE_STATUSES for file in locked.files.all()):
             locked.status = 'mapped'
             locked.save(update_fields=['status', 'updated_at'])
@@ -674,7 +734,15 @@ def _activity(batch, files, latest_event, state):
     last_beat = mapping_heartbeat_at(batch, latest_event)
     stalled = bool(batch.active_operation_id and batch.active_stage == 'mapping' and not can_resume and not llm_active and
         last_beat and now - last_beat >= timedelta(seconds=getattr(settings, 'INGESTION_OPERATION_STALL_SECONDS', 300)))
-    return {"run_state": state['run_state'], "counts": state['counts'], "resumable": state['resumable'],
+    from .background import MAPPING_KINDS, job_summary, latest_job
+    job = latest_job(batch)
+    run_state, resumable = state['run_state'], state['resumable']
+    if job is not None and job.status in {'queued', 'running'} and job.kind in MAPPING_KINDS:
+        # Queued or continuing mapping work is running from the user's point of view.
+        run_state, resumable = 'running', False
+    stopped = job is not None and job.status == 'stopped' and job.kind in MAPPING_KINDS
+    return {"run_state": run_state, "counts": state['counts'], "resumable": resumable, "stopped": stopped,
+            "job": job_summary(job),
             "operation_id": str(batch.active_operation_id) if batch.active_operation_id else None,
             "can_resume": can_resume, "stalled": stalled,
             "stage": batch.active_stage or None, "started_at": batch.operation_started_at,
@@ -704,6 +772,7 @@ def _segmentation_counts(batch):
 
 def batch_detail(batch):
     files, latest_event, state = _load_state(batch)
+    decisions = {str(item.get("file_id")): item for item in (batch.review or {}).get("files") or []}
     return {"id": str(batch.id), "source_id": str(batch.source_id), "status": batch.status,
             "revision": batch.revision, "uploaded_by": str(batch.uploaded_by),
             "created_at": batch.created_at, "updated_at": batch.updated_at,
@@ -711,7 +780,8 @@ def batch_detail(batch):
             "review": batch.review, "report": batch.report,
             "files": [{"id": str(file.id), "name": file.original_name, "sha256": file.sha256,
                        "rows": file.row_count, "status": file.status, "document": file.document,
-                       "approved_document": file.approved_document} for file in files],
+                       "approved_document": file.approved_document,
+                       "suggested_links": suggest_links(file, decisions.get(str(file.id)))} for file in files],
             "segmentation": _segmentation_counts(batch)}
 
 

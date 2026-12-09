@@ -38,7 +38,7 @@ def test_lists_the_19_fyp1_cards(client):
     response = client.get("/api/kpis/")
     assert response.status_code == 200
     cards = response.json()["cards"]
-    assert [c["id"] for c in cards] == list(range(1, 20))
+    assert [c["id"] for c in cards] == list(range(1, 24))
     revenue = cards[0]
     assert revenue["key"] == "total_revenue" and "month" in revenue["dimensions"]
 

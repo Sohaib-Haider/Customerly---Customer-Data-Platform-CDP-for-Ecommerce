@@ -17,12 +17,12 @@ from apps.mapping.schema_catalog import (
     parse_schema_sql,
 )
 
-# Current verified state of the schema (23 tables, 82 upload-mappable fields).
+# Current verified state of the schema (23 tables, 83 upload-mappable fields).
 # Deliberately exact: any upstream schema change should break this test so the
 # mapping allowlist is re-verified, not silently widened.
 # Re-verified against schema.sql @ a78ff7f (Transformation contract v2:
 # NUMERIC without source precision, TIMESTAMP wall times, + order_items.source_timestamp).
-CURRENT_MAPPABLE_COUNT = 82
+CURRENT_MAPPABLE_COUNT = 83
 
 
 def test_parses_all_23_tables_from_real_schema(catalog):
@@ -61,8 +61,8 @@ def test_platform_and_computed_fields_are_not_mappable(catalog):
     # [P] columns are not source-mappable
     assert catalog.validate("orders", "id") is None
     assert catalog.validate("customers", "created_at") is None
-    # 'Decision Required' provenance is excluded (Open Decision #4)
-    assert catalog.validate("orders", "region") is None
+    # Decision #4 is resolved: orders.region is source data
+    assert catalog.validate("orders", "region") is not None
 
 
 def test_documented_fields_are_mappable(catalog):
@@ -99,11 +99,8 @@ def test_every_fk_exception_is_a_real_fk(catalog):
         assert meta.citation, f"{qualified} lacks a citation"
 
 
-def test_drift_report_finds_the_known_region_open_decision(catalog):
-    findings = catalog.verify()
-    # The one documented, unresolved SQL-vs-markup provenance gap:
-    assert len(findings) == 1, findings
-    assert findings[0].startswith("orders.region has unmarked provenance")
+def test_drift_report_is_clean_after_region_decision(catalog):
+    assert catalog.verify() == []
 
 
 def test_alias_dictionary_agrees_with_schema(catalog):
@@ -125,3 +122,16 @@ def test_prompt_targets_only_mappable_fields(catalog):
     assert not any("customer_features." in line for line in lines)
     # relationship targets are labelled so the model knows they need resolution
     assert any("(relationship)" in line for line in lines)
+
+
+def test_promotion_files_prefer_causal_data():
+    from apps.mapping.detect import detect_kinds
+    from apps.mapping.aliases import kind_matches
+    assert detect_kinds(["PRODUCT_ID", "STORE_ID", "WEEK_NO", "display", "mailer"]).primary == "promotions"
+    assert kind_matches("promotions", "causal_data", None)
+    assert not kind_matches("promotions", "order_items", frozenset({"transactions"}))
+
+
+def test_country_maps_to_order_region():
+    from apps.mapping.aliases import lookup
+    assert any(entry.table == "orders" and entry.column == "region" for entry in lookup("Country"))

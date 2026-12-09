@@ -111,3 +111,49 @@ def test_database_round_trips_do_not_grow_per_customer_for_churn(audience_data):
     assert len(queries) < 30, [item['sql'][:80] for item in queries]
     job.refresh_from_db()
     assert job.processed == 32 and job.unavailable == 32
+
+
+def test_batch_size_setting_is_used_by_default(audience_data):
+    from django.test import override_settings
+    from ..services.jobs import default_batch_size
+    _, store, *_ = audience_data
+    with override_settings(SEGMENT_BATCH_SIZE=1):
+        assert default_batch_size() == 1
+        enqueue(store, '100')
+        with patch('apps.segments.services.jobs.churn_batch', side_effect=AssertionError('rescored saved prediction')):
+            assert work_once()
+        job = PreparationJob.objects.get(store_id=store, segment_key='churn')
+        assert job.processed == 1
+
+
+def test_worker_loop_runs_queued_jobs_until_stopped(audience_data):
+    import threading
+    from ..services import jobs as module
+    _, store, *_ = audience_data
+    enqueue(store, '100')
+    stopped = threading.Event()
+    calls = []
+    real = module.work_once
+
+    def once(*args, **kwargs):
+        found = real(*args, **kwargs)
+        calls.append(found)
+        if not found:
+            stopped.set()
+        return found
+    with patch.object(module, 'work_once', side_effect=once), \
+            patch('apps.segments.services.jobs.churn_batch', side_effect=AssertionError('rescored saved prediction')):
+        module.worker_loop(stopped)
+    assert calls[-1] is False
+    assert not PreparationJob.objects.filter(store_id=store, status__in=['queued', 'running']).exists()
+
+
+def test_jobs_report_stale_results_after_a_new_save(audience_data):
+    from apps.ingestion.models import Batch, Source
+    from ..services.jobs import latest_jobs
+    _, store, *_ = audience_data
+    enqueue(store, '100')
+    assert not any(job['stale'] for job in latest_jobs(store))
+    source = Source.objects.create(store_id=store, namespace='later', name='Later', currency='GBP')
+    Batch.objects.create(store_id=store, source=source, uploaded_by=uuid.uuid4(), request_key='later', fingerprint='x', status='completed')
+    assert all(job['stale'] for job in latest_jobs(store))

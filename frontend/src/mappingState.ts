@@ -2,7 +2,7 @@ import type { MappingCounts, RunState } from './types';
 
 export const MAPPING_TOOLTIPS = {
   running: 'Wait for mapping to finish',
-  interrupted: 'Resume mapping first',
+  interrupted: 'Mapping is still finishing; it continues automatically',
   noFailed: 'No failed files right now',
   noRetries: 'No retries left',
 };
@@ -58,10 +58,8 @@ export function getUiState(runState: RunState = 'finished', counts: Partial<Mapp
         : { enabled: true },
     reset: { enabled: true, discardsCompleted: true },
     columnRetry: (fileCompleted, retryCount, confidence) => {
-      if (confidence != null && confidence >= 0.9) return { visible: false, enabled: false };
       if (running) return { visible: true, enabled: false, tooltip: MAPPING_TOOLTIPS.running };
       if (interrupted && !fileCompleted) return { visible: true, enabled: false, tooltip: MAPPING_TOOLTIPS.interrupted };
-      if (retryCount >= 3) return { visible: true, enabled: false, tooltip: MAPPING_TOOLTIPS.noRetries };
       return { visible: true, enabled: finished || interrupted };
     },
   };

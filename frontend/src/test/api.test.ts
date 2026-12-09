@@ -35,7 +35,7 @@ describe('backend integration contracts', () => {
   });
   it('encodes searches and keeps money formatting exact', () => {
     expect(query({ search: 'name+tag@example.com', offset: 0, source: '' })).toContain('search=name%2Btag%40example.com');
-    expect(money('9007199254740993.25', 'GBP')).toBe('GBP 9,007,199,254,740,993.25');
+    expect(money('9007199254740993.25', 'GBP')).toBe('£9,007,199,254,740,993.25');
   });
   it('only submits explicitly approved fields and preserves occurrence policy', () => {
     const review = buildReview([{ file_id: 'file', fields: [{ source: 'mail', target: 'customers.email', decision: 'approved' }, { source: 'extra', target: 'customers.tenure', decision: 'pending' }, { source: 'ignored', target: '', decision: 'ignored' }],
@@ -44,7 +44,7 @@ describe('backend integration contracts', () => {
     expect(review.files[0].set_targets).toEqual([{ source_column: 'mail', target_table: 'customers', target_column: 'email' }]);
     expect(review.files[0].reject).toEqual(['ignored']);
     expect(review.files[0].identity_columns).toEqual({ order_items: ['line'] });
-    expect(review.segment_options.churn).not.toHaveProperty('membership_threshold');
+    expect(review).not.toHaveProperty('segment_options');
     expect(review.files[0].deduplicate).toBe(false);
   });
 });
@@ -84,11 +84,10 @@ describe('signed-in workspace token renewal', () => {
 });
 
 
-it('submits automatic segment settings without technical values', () => {
+it('never sends segment settings with the mapping review', () => {
   const result = buildReview([], { clv: { enabled: true, update_memberships: true, observation_date: '', membership_threshold: '' },
     churn: { enabled: true, update_memberships: true, observation_date: '', membership_threshold: '' } });
-  expect(result.segment_options.clv).toEqual({ enabled: true, update_memberships: true });
-  expect(result.segment_options.churn).toEqual({ enabled: true, update_memberships: true });
+  expect(result).not.toHaveProperty('segment_options');
 });
 
 

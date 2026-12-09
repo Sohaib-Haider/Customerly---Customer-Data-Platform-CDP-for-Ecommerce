@@ -14,15 +14,15 @@ def test_verify_reports_schema_tables(capsys):
     code = main(["verify"])
     out = capsys.readouterr().out
     assert "23" in out  # table count verified against the DDL
-    assert "orders.region" in out  # the one documented open-provenance gap
-    assert code == 1  # drift exists -> gated, not silently clean
+    assert "OK:" in out  # Decision #4 resolved: no provenance drift
+    assert code == 0
 
 
 def test_verify_show_targets(capsys):
     code = main(["verify", "--show-targets"])
     out = capsys.readouterr().out
     assert "customers.source_customer_id" in out
-    assert code == 1
+    assert code == 0
 
 
 def test_map_no_llm_writes_document(tmp_path, capsys):

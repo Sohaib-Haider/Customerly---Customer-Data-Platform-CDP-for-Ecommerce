@@ -1,16 +1,18 @@
 """Retry selected AI suggestions without resetting unrelated mappings/review."""
+from .relationships import auto_links
 from pathlib import Path
 import tempfile
 
 from django.db import transaction
 from rest_framework.exceptions import ValidationError
 
-from apps.mapping.mapper import map_csv
+from apps.mapping.mapper import flag_document_collisions, map_csv
 from apps.mapping.models import MappingResult
 from .activity import emit
 from .compiler import read_file
 from .services import (batch_for, canonical_upload, check_revision, writable, Conflict, mapping_checkpoint,
-    mapping_state, progress_for_document, finalize_mapping_progress, settle_leftover_progress, MAX_COLUMN_RETRIES)
+    mapping_state, progress_for_document, finalize_mapping_progress, settle_leftover_progress, has_failed_rows,
+    unskip_retried)
 
 
 def retry_mapping(principal, batch_id, revision, files, failed_only=False):
@@ -22,7 +24,7 @@ def retry_mapping(principal, batch_id, revision, files, failed_only=False):
         if state['run_state'] != 'finished':
             raise Conflict('Wait for mapping to finish before retrying AI suggestions.'
                            if state['run_state'] == 'running' else 'Resume mapping first to finish unfinished columns.')
-        if failed_only and not state['counts']['failed']:
+        if failed_only and not state['counts']['failed'] and not has_failed_rows(batch):
             raise Conflict('No failed files right now.')
         if batch.status not in {'mapped', 'reviewed', 'validated', 'validation_failed', 'mapping_failed'}:
             raise Conflict('Map uploaded files before retrying AI suggestions.')
@@ -48,9 +50,6 @@ def retry_mapping(principal, batch_id, revision, files, failed_only=False):
                              or bool(file.document.get('llm', {}).get('error') and not file.document['llm']['error'].startswith('llm_skipped:'))))
                 failures = {row['source_column'] for row in file.document.get('mappings', []) if failed(row)}
                 columns = [name for name in columns if name in failures]
-            exhausted = {row['source_column'] for row in file.document.get('mappings', [])
-                         if int(row.get('retry_count', 0)) >= MAX_COLUMN_RETRIES}
-            columns = [name for name in columns if name not in exhausted]
             saved = next((row for row in batch.review.get('files', []) if str(row['file_id']) == str(file.id)), {})
             # A saved Skip is a review decision, not a reason to hide a failed
             # AI retry. Keep approved/manual targets protected, but allow a
@@ -65,7 +64,7 @@ def retry_mapping(principal, batch_id, revision, files, failed_only=False):
             if columns:
                 selections.append((file, columns))
         if not selections:
-            raise ValidationError('No retries left for the selected failed fields.' if failed_only
+            raise ValidationError('No failed fields to retry.' if failed_only
                                   else 'No unapproved fields selected. Approved decisions are protected.')
         token = batch.active_operation_id
         # The batch only becomes mapped again once every selected file has settled
@@ -86,7 +85,7 @@ def retry_mapping(principal, batch_id, revision, files, failed_only=False):
             for row in original_document['mappings']:
                 replacement = replacements.get(row['source_column'])
                 merged.append(replacement if replacement and (replacement.get('target_column') or not row.get('target_column')) else row)
-            checkpoint = {**original_document, **{key: document[key] for key in ('llm', 'mapping_progress')}, 'mappings': merged}
+            checkpoint = flag_document_collisions({**original_document, **{key: document[key] for key in ('llm', 'mapping_progress')}, 'mappings': merged})
             mapping_checkpoint(principal, batch_id, file, token, checkpoint)
         with transaction.atomic():
             batch = batch_for(principal, batch_id, lock=True)
@@ -111,7 +110,7 @@ def retry_mapping(principal, batch_id, revision, files, failed_only=False):
             for row in old['mappings']:
                 replacement = replacements.get(row['source_column'])
                 merged.append(replacement if replacement and (replacement.get('target_column') or not row.get('target_column')) else row)
-            document = {**old, 'mappings': merged, 'llm': fresh['llm'], 'generated_at': fresh.get('generated_at')}
+            document = flag_document_collisions({**old, 'mappings': merged, 'llm': fresh['llm'], 'generated_at': fresh.get('generated_at')})
             document = finalize_mapping_progress(document, progress_for_document(document))
             document['summary'] = MappingResult.from_dict(document).summary()
         except Exception as exc:
@@ -125,9 +124,12 @@ def retry_mapping(principal, batch_id, revision, files, failed_only=False):
             if batch.active_operation_id != token:
                 raise Conflict('A newer mapping operation owns this batch.')
             failed = bool(document['llm'].get('error'))
-            file.document, file.approved_document, file.status = document, {}, 'mapped'
+            file.document, file.approved_document = document, {}
+            file.document = {**document, 'links': auto_links(file)}  # links are part of mapping
+            file.status = 'mapped'
             file.save(update_fields=['document', 'approved_document', 'status'])
             canonical_upload(file, batch, 'mapped')
+            unskip_retried(batch, file, columns)
             emit(batch, 'mapping', 'mapping.retry_file_completed',
                 f'{file.original_name}: AI mapping retry saved; review the suggestions.' if not document['llm'].get('error') else
                 f'{file.original_name}: AI retry failed or unavailable; existing suggestions and decisions were kept.',

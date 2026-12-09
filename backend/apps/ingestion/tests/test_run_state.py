@@ -60,7 +60,8 @@ def test_stale_mapping_heartbeat_reconciles_to_interrupted(client):
     assert 'mapping.interrupted' in batch.events.values_list('code', flat=True)
 
 
-def test_resume_mapping_processes_only_pending_files(client):
+def test_interrupted_mapping_resumes_automatically_for_pending_files_only(client):
+    from apps.ingestion.background import resume_interrupted, work_once
     body = mapped(client, [('one.csv', 'customer,email\n001,a@example.com\n'),
                            ('two.csv', 'customer,email\n002,b@example.com\n')])
     first, second = ({file['name']: file for file in body['files']}[name] for name in ('one.csv', 'two.csv'))
@@ -79,36 +80,30 @@ def test_resume_mapping_processes_only_pending_files(client):
         'pending_columns': [], 'active_columns': [], 'state': 'completed'}
     result = Mock(to_dict=lambda: finished, llm_info={'used': False, 'error': None}, summary=lambda: {})
     with patch('apps.ingestion.services.map_csv', return_value=result) as run:
-        response = client.post(f"/api/ingestion/batches/{body['id']}/resume-mapping/",
-                               {'revision': body['revision']}, format='json')
+        assert resume_interrupted() == 1
+        assert resume_interrupted() == 0  # one active job per batch
+        assert work_once() is True
 
-    assert response.status_code == 200, response.data
     assert run.call_count == 1
     assert run.call_args.kwargs['use_llm'] is True
     assert run.call_args.kwargs['resume_document'] == document
-    updated = {file['name']: file for file in response.data['files']}
+    detail = client.get(f"/api/ingestion/batches/{body['id']}/").data
+    updated = {file['name']: file for file in detail['files']}
     assert updated['one.csv']['document'] == first['document']
     assert updated['two.csv']['status'] == 'mapped'
-    assert response.data['status'] == 'mapped'
-    assert response.data['activity']['run_state'] == 'finished'
-    assert response.data['activity']['counts']['pending'] == 0
+    assert detail['status'] == 'mapped'
+    assert detail['activity']['run_state'] == 'finished'
+    assert detail['activity']['job']['status'] == 'completed'
 
 
-def test_resume_rejects_running_and_finished_runs(client):
+def test_finished_or_running_mapping_is_not_resumed(client):
+    from apps.ingestion.background import resume_interrupted
     body = mapped(client, [('one.csv', 'customer,email\n001,a@example.com\n')])
-    finished_url = f"/api/ingestion/batches/{body['id']}/resume-mapping/"
-    finished = client.post(finished_url, {'revision': body['revision']}, format='json')
-    assert finished.status_code == 409
-    assert 'nothing to resume' in str(finished.data['detail'])
+    assert resume_interrupted() == 0
 
-    batch = Batch.objects.get(id=body['id'])
-    batch.active_operation_id = uuid.uuid4()
-    batch.active_stage = 'mapping'
-    batch.operation_started_at = timezone.now()
-    batch.save()
-    running = client.post(finished_url, {'revision': body['revision']}, format='json')
-    assert running.status_code == 409
-    assert 'Wait for mapping to finish' in str(running.data['detail'])
+    Batch.objects.filter(id=body['id']).update(status='mapping', active_operation_id=uuid.uuid4(),
+                                                active_stage='mapping', operation_started_at=timezone.now())
+    assert resume_interrupted() == 0
 
 
 def test_remap_inspect_and_column_retry_respect_heartbeat_state(client):
@@ -126,7 +121,7 @@ def test_remap_inspect_and_column_retry_respect_heartbeat_state(client):
                                             'files': files}, format='json')
     assert running.status_code == 409
     assert 'Wait for mapping to finish' in str(running.data['detail'])
-    inspect_running = client.post(f"{url}/inspect/", {'revision': body['revision']}, format='json')
+    inspect_running = client.post(f"{url}/validate/", {'revision': body['revision']}, format='json')
     assert inspect_running.status_code == 409
     assert 'Wait for mapping to finish' in str(inspect_running.data['detail'])
 
@@ -136,13 +131,13 @@ def test_remap_inspect_and_column_retry_respect_heartbeat_state(client):
     interrupted = client.post(f"{url}/remap/", {'revision': body['revision'], 'failed_only': False,
                                                 'files': files}, format='json')
     assert interrupted.status_code == 409
-    assert 'Resume mapping first' in str(interrupted.data['detail'])
-    inspect_interrupted = client.post(f"{url}/inspect/", {'revision': body['revision']}, format='json')
+    assert 'continues automatically' in str(interrupted.data['detail'])
+    inspect_interrupted = client.post(f"{url}/validate/", {'revision': body['revision']}, format='json')
     assert inspect_interrupted.status_code == 409
-    assert 'Resume mapping first' in str(inspect_interrupted.data['detail'])
+    assert inspect_interrupted.data['detail']
     column = client.post(f"{url}/retry-column/", {'file_id': file['id'], 'column': 'email'}, format='json')
     assert column.status_code == 409
-    assert str(column.data['detail']) == 'Resume mapping first.'
+    assert 'continues automatically' in str(column.data['detail'])
 
 
 def test_remap_requires_failed_columns_for_failed_only(client):

@@ -43,10 +43,8 @@ def test_leftover_queue_in_mapped_file_is_settled_and_unblocks_review(client):
     assert row['ai_outcome'] == 'request_failed' and row['review_note'].startswith('llm_error:')
     assert 'mapping.repaired' in Batch.objects.get(id=body['id']).events.values_list('code', flat=True)
 
-    resume = client.post(f"/api/ingestion/batches/{body['id']}/resume-mapping/",
-                         {'revision': detail.data['revision']}, format='json')
-    assert resume.status_code == 409
-    assert 'nothing to resume' in str(resume.data['detail'])
+    from apps.ingestion.background import resume_interrupted
+    assert resume_interrupted() == 0  # nothing left to continue
 
     # Save is available again.
     reviewed = review(client, detail.data, {'one.csv': [('email', 'customers', 'email')]})
@@ -104,13 +102,14 @@ def test_dead_lease_marks_batch_unfinished_and_resume_completes(client):
     finished['mapping_progress'] = {'completed_columns': list(finished['source']['columns']), 'failed_columns': [],
                                     'pending_columns': [], 'active_columns': [], 'state': 'completed'}
     result = Mock(to_dict=lambda: finished, llm_info={'used': False, 'error': None}, summary=lambda: {})
+    from apps.ingestion.background import resume_interrupted, work_once
     with patch('apps.ingestion.services.map_csv', return_value=result):
-        resumed = client.post(f"/api/ingestion/batches/{body['id']}/resume-mapping/",
-                              {'revision': detail['revision']}, format='json')
-    assert resumed.status_code == 200, resumed.data
-    assert resumed.data['status'] == 'mapped'
-    assert resumed.data['activity']['run_state'] == 'finished'
-    assert resumed.data['activity']['resumable'] is False
+        assert resume_interrupted() == 1
+        assert work_once() is True
+    resumed = client.get(f"/api/ingestion/batches/{body['id']}/").data
+    assert resumed['status'] == 'mapped'
+    assert resumed['activity']['run_state'] == 'finished'
+    assert resumed['activity']['resumable'] is False
 
 
 def test_retry_crash_restores_settled_document(client):
@@ -163,3 +162,36 @@ def test_detail_query_budget(client):
         services.batch_detail(batch)
     # files, latest event, job counts; independent of the number of files.
     assert len(captured.captured_queries) <= 4, [item['sql'] for item in captured.captured_queries]
+
+
+def failed_column_batch(client):
+    body = mapped(client, [('one.csv', 'email,Activity ID\na@example.com,1\n')])
+    file = UploadFile.objects.get(id=body['files'][0]['id'])
+    document = deepcopy(file.document)
+    for row in document['mappings']:
+        if row['source_column'] == 'Activity ID':
+            row.update(target_table=None, target_column=None, ai_outcome='request_failed', ai_attempts=3,
+                       review_note='llm_error: 503 UNAVAILABLE')
+    file.document = document
+    file.save(update_fields=['document'])
+    return Batch.objects.get(id=body['id']), file
+
+
+def test_failed_column_without_a_decision_still_counts_as_failed(client):
+    batch, _ = failed_column_batch(client)
+    assert services.mapping_counts(batch)['failed'] == 1
+
+
+def test_failed_column_saved_as_skip_no_longer_blocks(client):
+    batch, file = failed_column_batch(client)
+    batch.review = {'files': [{'file_id': str(file.id), 'reject': ['Activity ID'], 'set_targets': []}]}
+    batch.save(update_fields=['review'])
+    assert services.mapping_counts(batch)['failed'] == 0
+
+
+def test_failed_column_mapped_by_hand_no_longer_blocks(client):
+    batch, file = failed_column_batch(client)
+    batch.review = {'files': [{'file_id': str(file.id), 'reject': [], 'set_targets': [
+        {'source_column': 'Activity ID', 'target_table': 'events', 'target_column': 'source_event_id'}]}]}
+    batch.save(update_fields=['review'])
+    assert services.mapping_counts(batch)['failed'] == 0

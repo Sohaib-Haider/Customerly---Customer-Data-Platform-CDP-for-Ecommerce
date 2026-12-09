@@ -1,0 +1,43 @@
+Marketing Campaign Code,Campaign Style,Send Channel,Campaign Theme,Launched At,Ended At,Messages Planned
+MC-001,transactional,email,Black Friday Sale,2026-06-25 16:26:29,2026-07-08 16:26:28,250
+MC-002,bulk,sms,Back In Stock,2026-09-27 21:13:45,2026-10-11 12:00:23,323
+MC-003,bulk,whatsapp,Christmas Gift Guide,2026-11-13 12:50:59,2026-11-22 12:31:42,447
+MC-004,bulk,sms,Black Friday Sale,2026-11-02 16:07:59,2026-11-07 11:53:06,306
+MC-005,bulk,whatsapp,Black Friday Sale,2026-07-28 15:58:45,2026-08-11 17:15:42,520
+MC-006,trigger,sms,Shoe Care Tips,2026-08-15 13:57:24,2026-08-24 16:44:56,475
+MC-007,transactional,mobile_push,Black Friday Sale,2026-08-11 12:14:06,2026-08-20 13:59:30,535
+MC-008,transactional,sms,Shoe Care Tips,2026-10-01 18:44:38,2026-10-04 11:09:44,467
+MC-009,bulk,sms,Black Friday Sale,2026-08-15 17:03:42,2026-08-21 14:05:40,464
+MC-010,bulk,sms,Loyalty Points Reminder,2026-09-08 18:19:15,2026-09-18 18:18:55,283
+MC-011,trigger,whatsapp,Winter Coats Edit,2026-07-23 09:11:19,2026-07-29 18:30:42,389
+MC-012,transactional,whatsapp,Back In Stock,2026-07-20 20:53:52,2026-07-29 15:24:18,464
+MC-013,transactional,sms,,2026-09-26 11:37:25,2026-10-02 21:56:52,487
+MC-014,bulk,mobile_push,Back In Stock,2026-08-06 16:44:53,2026-08-19 17:27:28,270
+MC-015,bulk,email,Autumn Knitwear Launch,2026-09-23 11:41:16,2026-10-06 13:28:13,519
+MC-016,bulk,sms,Shoe Care Tips,2026-07-23 10:28:13,2026-07-29 18:02:25,283
+MC-017,trigger,email,Shoe Care Tips,2026-11-13 11:30:46,2026-11-20 20:54:57,312
+MC-018,bulk,sms,Shoe Care Tips,2026-09-17 12:52:39,2026-09-25 15:20:42,406
+MC-019,trigger,whatsapp,Loyalty Points Reminder,2026-09-21 11:55:13,2026-09-30 15:21:13,480
+MC-020,transactional,mobile_push,New Season Shirts,2026-06-25 21:26:14,2026-07-06 14:49:29,251
+MC-021,bulk,mobile_push,Shoe Care Tips,2026-06-13 14:57:26,2026-06-25 13:49:18,508
+MC-022,bulk,sms,Loyalty Points Reminder,2026-06-12 15:57:33,2026-06-15 12:41:16,326
+MC-023,bulk,email,Shoe Care Tips,2026-08-23 14:37:20,2026-09-06 10:15:42,334
+MC-024,bulk,sms,Loyalty Points Reminder,2026-10-04 15:19:01,2026-10-08 10:05:54,271
+MC-025,bulk,mobile_push,Autumn Knitwear Launch,2026-06-30 11:42:57,2026-07-13 14:12:37,301
+MC-026,bulk,sms,,2026-07-17 13:32:11,2026-07-23 17:47:33,537
+MC-027,trigger,whatsapp,Shoe Care Tips,2026-08-14 09:14:23,2026-08-20 19:07:51,506
+MC-028,bulk,whatsapp,Black Friday Sale,2026-06-15 10:31:52,2026-06-23 13:49:19,456
+MC-029,bulk,mobile_push,Shoe Care Tips,2026-08-21 17:47:16,2026-08-27 09:07:23,535
+MC-030,bulk,whatsapp,Black Friday Sale,2026-11-13 19:53:39,2026-11-17 16:28:36,410
+MC-031,bulk,whatsapp,New Season Shirts,2026-08-12 10:24:51,2026-08-17 10:47:15,548
+MC-032,trigger,sms,Black Friday Sale,2026-11-01 09:52:12,2026-11-09 13:55:04,403
+MC-033,trigger,sms,Shoe Care Tips,2026-08-26 12:19:01,2026-09-09 14:00:52,440
+MC-034,transactional,whatsapp,Shoe Care Tips,2026-08-25 14:43:23,2026-09-08 18:58:00,325
+MC-035,bulk,whatsapp,Winter Coats Edit,2026-11-01 21:24:17,2026-11-12 13:02:16,479
+MC-036,transactional,mobile_push,Autumn Knitwear Launch,2026-10-28 18:18:31,2026-10-31 10:05:45,453
+MC-037,bulk,email,Back In Stock,2026-09-20 16:02:29,2026-09-28 18:24:41,360
+MC-038,bulk,email,Black Friday Sale,2026-06-09 14:42:12,2026-06-22 20:43:31,316
+MC-039,bulk,whatsapp,,2026-10-18 11:46:29,2026-10-21 09:36:06,415
+MC-040,bulk,email,Shoe Care Tips,2026-08-24 10:05:50,2026-08-31 15:12:34,475
+MC-001,transactional,email,Black Friday Sale,2026-06-25 16:26:29,2026-07-08 16:26:28,250
+MC-002,bulk,sms,Back In Stock,2026-09-27 21:13:45,2026-10-11 12:00:23,323

@@ -27,8 +27,9 @@ it.each(['field', 'file'])('retries %s scope while preserving edited and ignored
   render(<ReviewForm batch={batch} busy={false} onSubmit={vi.fn()} onRemap={retry} onRetryColumn={retryColumn} />);
   fireEvent.change(screen.getByLabelText('Destination for customers.csv customer'), { target: { value: 'customers.email' } });
   fireEvent.change(screen.getByLabelText('Decision for customers.csv email'), { target: { value: 'ignored' } });
-  const name = scope === 'field' ? 'Retry AI mapping for customers.csv Mystery' : scope === 'file' ? 'Retry AI mapping for this file' : 'Retry AI mapping for all files';
-  fireEvent.click(screen.getByRole('button', { name }));
+  const name = scope === 'field' ? 'Retry customers.csv Mystery' : scope === 'file' ? 'Retry unmatched columns' : 'Retry all files';
+  if (scope === 'file') { fireEvent.click(screen.getByRole('button', { name: 'File actions' })); fireEvent.click(screen.getByRole('menuitem', { name })); }
+  else fireEvent.click(screen.getByRole('button', { name }));
   await waitFor(() => expect(screen.getByLabelText('Destination for customers.csv Mystery')).toHaveValue('customers.phone_number'));
   if (scope === 'field') {
     expect(retryColumn).toHaveBeenCalledWith('file', 'Mystery');
@@ -53,12 +54,13 @@ it('shows individual files as their mapping documents arrive through polling', a
     { source_column: 'email', target_table: 'customers', target_column: 'email', method: 'exact', status: 'suggested' },
   ] } });
   view.rerender(renderForm(updated));
-  fireEvent.click(screen.getByRole('tab', { name: 'second.csv' }));
+  // All files are stacked by default: the finished file and the one still mapping.
   await waitFor(() => expect(screen.getByLabelText('Destination for second.csv email')).toHaveValue('customers.email'));
-  const headings = screen.getAllByRole('heading', { level: 2 }).map(heading => heading.textContent).filter(name => name?.endsWith('.csv'));
-  expect(headings).toEqual(['second.csv']);
-  fireEvent.click(screen.getByRole('tab', { name: 'first.csv' }));
   expect(screen.getByText('Mapping this file now… Results will appear here when it finishes.')).toBeVisible();
+  // Choosing one file shows only that file.
+  view.rerender(<ReviewForm batch={updated} busy={true} onSubmit={vi.fn()} onRemap={vi.fn()} selectedFileId="second" />);
+  expect(screen.queryByText('Mapping this file now… Results will appear here when it finishes.')).toBeNull();
+  expect(screen.getByLabelText('Destination for second.csv email')).toBeInTheDocument();
 });
 
 
@@ -72,12 +74,12 @@ it('blocks mapping actions and row retries while mapping is running', () => {
   const retryColumn = vi.fn();
   const retryBatch = vi.fn();
   render(<ReviewForm batch={batch} busy={false} onSubmit={vi.fn()} onRemap={retryBatch} onRetryColumn={retryColumn} />);
-  const a = screen.getByRole('button', { name: 'Retry AI mapping for one.csv A' });
+  const a = screen.getByRole('button', { name: 'Retry one.csv A' });
   expect(a).toBeDisabled();
   expect(a).toHaveAttribute('title', 'Wait for mapping to finish');
   fireEvent.click(screen.getByRole('button', { name: /More actions/ }));
-  expect(screen.getByRole('menuitem', { name: /Retry all failed files/ })).toBeDisabled();
-  expect(screen.getByRole('button', { name: 'Check data issues' })).toBeDisabled();
+  expect(screen.getByRole('menuitem', { name: /^Retry failed/ })).toBeDisabled();
+  expect(screen.queryByRole('button', { name: /Continue to preprocessing/ })).not.toBeInTheDocument();
   expect(retryColumn).not.toHaveBeenCalled(); expect(retryBatch).not.toHaveBeenCalled();
 });
 
@@ -91,18 +93,19 @@ it('allows column retry only for completed files while interrupted', () => {
   } as unknown as Batch;
   const retryColumn = vi.fn().mockResolvedValue({ mapping: { source_column: 'A', method: 'none', status: 'needs_review', target_table: null, target_column: null }, error: null });
   render(<ReviewForm batch={batch} busy={false} onSubmit={vi.fn()} onRemap={vi.fn()} onRetryColumn={retryColumn} />);
-  fireEvent.click(screen.getByRole('button', { name: 'Retry AI mapping for one.csv A' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Retry one.csv A' }));
   expect(retryColumn).toHaveBeenCalledWith('file', 'A');
   fireEvent.click(screen.getByRole('button', { name: /More actions/ }));
-  expect(screen.getByRole('menuitem', { name: /Retry all failed files/ })).toBeDisabled();
-  expect(screen.getByRole('button', { name: 'Check data issues' })).toBeDisabled();
+  expect(screen.getByRole('menuitem', { name: /^Retry failed/ })).toBeDisabled();
+  expect(screen.queryByRole('button', { name: /Continue to preprocessing/ })).not.toBeInTheDocument();
 });
 
 
-it('allows selecting CLV for a source declared in PKR', () => {
+it('has no audience settings in Mapping', () => {
   const batch = { id: 'batch', revision: 1, review: {}, files: [] } as unknown as Batch;
   render(<ReviewForm batch={batch} source={{ currency: 'PKR' } as any} busy={false} onSubmit={vi.fn()} onRemap={vi.fn()} />);
-  expect(screen.getByRole('checkbox', { name: 'Future high-value / CLV' })).toBeEnabled();
+  expect(screen.queryByRole('checkbox', { name: 'Future high-value / CLV' })).not.toBeInTheDocument();
+  expect(screen.queryByText('Prepare your audiences')).not.toBeInTheDocument();
 });
 
 
@@ -118,7 +121,7 @@ it('defaults mapped columns to Import and unmapped columns to Skip with only two
   const skipped = screen.getByLabelText('Decision for one.csv unknown');
   expect(imported).toHaveValue('approved'); expect(skipped).toHaveValue('ignored');
   expect(Array.from(imported.querySelectorAll('option')).map(item => item.textContent)).toEqual(['Import', 'Skip']);
-  fireEvent.click(screen.getByRole('button', { name: 'Check data issues' }));
+  fireEvent.click(screen.getByRole('button', { name: /Continue to preprocessing/ }));
   expect(submit).toHaveBeenCalled();
   expect(submit.mock.calls[0][0].files[0].reject).toEqual(['unknown']);
 });
@@ -138,9 +141,10 @@ it.each(['all files', 'this file'])('retries only failed columns for %s', async 
   render(<ReviewForm batch={batch} busy={false} onSubmit={vi.fn()} onRemap={remap} />);
   if (scope === 'all files') {
     fireEvent.click(screen.getByRole('button', { name: /More actions/ }));
-    fireEvent.click(screen.getByRole('menuitem', { name: /Retry all failed files/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Retry failed/ }));
   } else {
-    fireEvent.click(screen.getByRole('button', { name: 'Retry failed mappings — this file' }));
+    fireEvent.click(screen.getByRole('button', { name: 'File actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Retry failed columns' }));
   }
   await waitFor(() => expect(remap).toHaveBeenCalledWith([{ file_id: 'file', columns: ['failed'] }], true));
 });

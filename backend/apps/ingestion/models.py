@@ -96,3 +96,36 @@ class ActivityEvent(models.Model):
     class Meta:
         db_table = "ingestion_activity_events"
         indexes = [models.Index(fields=["batch", "id"], name="idx_ingestion_event_cursor")]
+
+
+class BatchJob(models.Model):
+    """A queued server-side batch action (mapping, preprocessing, saving...).
+
+    The browser only queues work and watches it; a worker leases and runs it, so
+    reloading, closing or leaving the page never stops it. An expired lease is
+    picked up again after a worker restart.
+    """
+    KINDS = ["map", "remap", "retry_column", "validate", "process"]
+    ACTIVE = ["queued", "running"]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    batch = models.ForeignKey(Batch, related_name="batch_jobs", on_delete=models.CASCADE)
+    store_id = models.UUIDField()
+    requested_by = models.UUIDField()
+    kind = models.CharField(max_length=20)
+    payload = models.JSONField(default=dict)
+    status = models.CharField(max_length=20, default="queued")
+    attempts = models.PositiveIntegerField(default=0)
+    lease_token = models.UUIDField(null=True)
+    lease_until = models.DateTimeField(null=True)
+    error = models.CharField(max_length=500, default="")
+    result = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+    started_at = models.DateTimeField(null=True)
+    finished_at = models.DateTimeField(null=True)
+
+    class Meta:
+        db_table = "ingestion_batch_jobs"
+        indexes = [models.Index(fields=["status", "lease_until"], name="idx_batch_job_claim")]
+        constraints = [models.UniqueConstraint(fields=["batch"], condition=models.Q(status__in=["queued", "running"]),
+                                               name="uq_batch_job_active")]

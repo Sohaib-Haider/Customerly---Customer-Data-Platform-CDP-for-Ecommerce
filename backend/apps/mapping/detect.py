@@ -31,6 +31,7 @@ KINDS: tuple[str, ...] = (
     "messages",
     "coupons",
     "holidays",
+    "promotions",
     "unknown",
 )
 
@@ -56,7 +57,8 @@ SIGNALS: dict[str, tuple[str, ...]] = {
         "product", "prodsku", "sku", "item", "brand", "department", "dept",
         "commodity", "category", "description", "desc", "price", "stockcode",
     ),
-    "events": ("event", "session", "view", "cart", "click", "browse", "user"),
+    "events": ("event", "session", "view", "cart", "click", "browse", "user",
+               "visit", "activity", "action", "happened", "clickstream", "pageview"),
     "campaigns": ("campaign", "topic", "abtest", "warmup"),
     "messages": (
         "message", "sentat", "opened", "clicked", "bounce", "unsubscribe",
@@ -64,6 +66,7 @@ SIGNALS: dict[str, tuple[str, ...]] = {
     ),
     "coupons": ("coupon", "redemption", "upc"),
     "holidays": ("holiday", "festive"),
+    "promotions": ("display", "mailer", "promo", "promotion", "causal", "feature"),
 }
 
 # Signals that are too generic to vote on their own — they only count when
@@ -151,12 +154,26 @@ def detect_kinds(columns: list[str]) -> KindDetection:
         votes[best_kind].add(original)
         column_kinds[original] = best_kind
 
+    # Activity/event files carry details of the product shown in each event
+    # (SKU, brand, category, price). With an action or event-type column and at
+    # least as many event columns as product ones, those columns are event details.
+    actions = [column for column in votes["events"] if "action" in _normalize(column) or "eventtype" in _normalize(column)]
+    if actions and votes["products"] and len(votes["events"]) >= len(votes["products"]):
+        for column in votes["products"]:
+            column_kinds[column] = "events"
+        votes["events"] |= votes["products"]
+        votes["products"] = set()
+
     total = max(1, len(columns))
     scores = {kind: len(voters) / total for kind, voters in votes.items()}
     ranked = sorted(scores.items(), key=lambda kv: kv[1], reverse=True)
     primary, top = ranked[0] if ranked else (KIND_UNKNOWN, 0.0)
     if top < MIN_KIND_SCORE:
         primary = KIND_UNKNOWN
+    # Display/mailer flags only exist in promotion (causal) files; when they
+    # tie with week/store/product keys, the file is a promotions file.
+    if votes["promotions"] and scores["promotions"] >= top and not votes["customers"]:
+        primary, top = "promotions", scores["promotions"]
 
     runner_up = 0.0
     for kind, score in ranked[1:]:
