@@ -32,6 +32,12 @@ def test_fyp1_has_19_cards_numbered_1_to_19():
 
 
 @pytest.mark.parametrize("card", CARDS, ids=lambda c: c.key)
+def test_card_has_a_short_plain_description(card):
+    assert card.description.strip()
+    assert len(card.description) <= 120
+
+
+@pytest.mark.parametrize("card", CARDS, ids=lambda c: c.key)
 def test_card_definition_is_consistent(card):
     assert card.kind in ("value", "series", "table")
     assert card.sources, "a card must support at least one source"

@@ -67,6 +67,7 @@ class Card:
     unavailable: dict[str, str] = field(default_factory=dict)
     note: str = ""
     dimensions: tuple[str, ...] = ()  # optional breakdowns ("filters")
+    description: str = ""  # one plain-language line for non-technical readers
 
 
 # Breakdowns offered as filters on cards 1 and 12 (merged KPI cards).
@@ -94,6 +95,7 @@ CARDS: list[Card] = [
         FROM order_totals GROUP BY source""",
         note="Net sales value as recorded by each source; returns are netted in.",
         dimensions=tuple(ORDER_DIMENSIONS) + tuple(ITEM_DIMENSIONS),
+        description="All the money customers spent with you, after taking off returns.",
     ),
     Card(
         2, "revenue_by_month", "Revenue by Month", "Revenue", SERIES, "currency",
@@ -102,6 +104,7 @@ CARDS: list[Card] = [
         SELECT source, date_trunc('month', order_date)::date AS month,
                round(sum(total), 2) AS revenue
         FROM order_totals GROUP BY source, month ORDER BY source, month""",
+        description="How much money you made each month, so you can see if sales are going up or down.",
     ),
     Card(
         3, "average_order_value", "Average Order Value", "Revenue", VALUE, "currency",
@@ -111,6 +114,7 @@ CARDS: list[Card] = [
                count(*) AS purchase_orders
         FROM order_totals WHERE total > 0 GROUP BY source""",
         unavailable={"cpn": SYNTHETIC_ORDERS},
+        description="How much a customer spends on average each time they place an order.",
     ),
     Card(
         4, "historical_clv", "Historical CLV (Actual)", "Revenue", VALUE, "currency",
@@ -125,6 +129,7 @@ CARDS: list[Card] = [
             "cpn": SYNTHETIC_ORDERS,
         },
         note="Actual revenue per customer over the observed window (not the ML prediction).",
+        description="How much an average customer has spent with you so far.",
     ),
     Card(
         5, "top20_revenue_share", "Top 20% Customers' Revenue Share", "Revenue", VALUE, "percent",
@@ -144,6 +149,7 @@ CARDS: list[Card] = [
             "dnb": "FYP1 scope computes this on the Online Retail II population (the CLV dataset).",
             "cpn": SYNTHETIC_ORDERS,
         },
+        description="How much of your money comes from your best 20% of customers.",
     ),
     # --------------------------------------------------------------- Customer
     Card(
@@ -152,6 +158,7 @@ CARDS: list[Card] = [
         f"""SELECT {ns('c.source_customer_id')} AS source, count(*) AS customers
         FROM customers c WHERE {STORE.format(alias='c')} GROUP BY 1""",
         note="Counts may be added across sources: populations are disjoint.",
+        description="How many different customers you have.",
     ),
     Card(
         7, "new_customers_by_month", "New Customers by Month", "Customer", SERIES, "count",
@@ -164,6 +171,7 @@ CARDS: list[Card] = [
         SELECT source, date_trunc('month', first_order)::date AS month, count(*) AS new_customers
         FROM firsts GROUP BY source, month ORDER BY source, month""",
         note="First purchase inside each source's observed window; the first month also contains earlier customers.",
+        description="How many first-time buyers you got each month.",
     ),
     Card(
         8, "repeat_purchase_rate", "Repeat Purchase Rate", "Customer", VALUE, "percent",
@@ -174,6 +182,7 @@ CARDS: list[Card] = [
                count(*) AS customers
         FROM customer_totals WHERE purchase_orders >= 1 GROUP BY source""",
         unavailable={"cpn": SYNTHETIC_ORDERS},
+        description="The share of customers who came back and bought again.",
     ),
     Card(
         9, "churn_rate", "Customer Churn Rate", "Customer", VALUE, "percent",
@@ -183,6 +192,7 @@ CARDS: list[Card] = [
                count(*) AS customers
         FROM customers c WHERE {STORE.format(alias='c')} AND c.churn IS NOT NULL GROUP BY 1""",
         note="Actual churn label recorded in the source (not the ML churn-risk score).",
+        description="The share of customers who stopped buying from you.",
     ),
     Card(
         10, "churn_rate_by_category", "Churn Rate by Preferred Category", "Customer", TABLE, "percent",
@@ -194,6 +204,7 @@ CARDS: list[Card] = [
         FROM customers c
         WHERE {STORE.format(alias='c')} AND c.churn IS NOT NULL AND c.preferred_order_category IS NOT NULL
         GROUP BY 1, 2 ORDER BY 1, churn_rate DESC""",
+        description="Which product categories lose the most customers.",
     ),
     Card(
         11, "satisfaction_and_complaints", "Avg Satisfaction & Complaint Rate", "Customer", VALUE, "mixed",
@@ -206,6 +217,7 @@ CARDS: list[Card] = [
         WHERE {STORE.format(alias='c')} AND (c.satisfaction_score IS NOT NULL OR c.complain IS NOT NULL)
         GROUP BY 1""",
         note="Satisfaction is on a 1-5 scale; complaint rate is a percentage.",
+        description="How happy customers are (1 to 5) and how many complained.",
     ),
     # ------------------------------------------------------------------ Order
     Card(
@@ -217,6 +229,7 @@ CARDS: list[Card] = [
         FROM order_totals GROUP BY source""",
         unavailable={"cpn": SYNTHETIC_ORDERS},
         dimensions=tuple(ORDER_DIMENSIONS),
+        description="How many orders customers placed, not counting returns.",
     ),
     Card(
         13, "avg_items_per_order", "Avg Items per Order", "Order", VALUE, "number",
@@ -227,6 +240,7 @@ CARDS: list[Card] = [
         FROM order_totals WHERE total > 0 GROUP BY source""",
         unavailable={"cpn": SYNTHETIC_ORDERS},
         note="avg_units = units bought per order (excluding fuel and miscellaneous transactions); avg_lines = order lines per order.",
+        description="How many items a customer usually buys in one order.",
     ),
     # ---------------------------------------------------------------- Product
     Card(
@@ -250,6 +264,7 @@ CARDS: list[Card] = [
         SELECT source, rank, product_id, product, revenue, units FROM ranked WHERE rank <= 10 ORDER BY source, rank""",
         unavailable={"cpn": "Coupon-dataset products have no names (only item ids)."},
         note="Dunnhumby product names are commodity descriptions, so several products can share a name; product_id tells them apart. Fuel and miscellaneous transactions are excluded.",
+        description="The 10 products that brought in the most money.",
     ),
     # --------------------------------------------------------- Event/Behavior
     Card(
@@ -268,6 +283,7 @@ CARDS: list[Card] = [
         WHERE {STORE.format(alias='e')}
         GROUP BY 1""",
         note="Event-level rates. A product can be bought without a recorded cart event, so cart-to-purchase can exceed 100%.",
+        description="Of the people who viewed a product, how many added it to the cart and then bought it.",
     ),
     # ----------------------------------------------------- Marketing/Channel
     Card(
@@ -278,6 +294,7 @@ CARDS: list[Card] = [
         FROM message_sends m WHERE {STORE.format(alias='m')} AND m.is_opened IS NOT NULL
         GROUP BY 1, 2 ORDER BY 1, 2""",
         note="The messaging source has no SMS sends, so no SMS open rate.",
+        description="The share of emails and push messages people actually opened.",
     ),
     Card(
         17, "click_through_rate", "Click-Through Rate", "Marketing/Channel", TABLE, "percent",
@@ -286,6 +303,7 @@ CARDS: list[Card] = [
                round(100.0 * avg(m.is_clicked::int), 2) AS click_through_rate, count(*) AS messages
         FROM message_sends m WHERE {STORE.format(alias='m')} AND m.is_clicked IS NOT NULL
         GROUP BY 1, 2 ORDER BY 1, 2""",
+        description="The share of messages where people clicked a link.",
     ),
     Card(
         18, "campaign_conversion_rate", "Campaign Conversion Rate", "Marketing/Channel", TABLE, "percent",
@@ -295,6 +313,7 @@ CARDS: list[Card] = [
         FROM message_sends m WHERE {STORE.format(alias='m')} AND m.is_purchased IS NOT NULL
         GROUP BY 1, 2 ORDER BY 1, 2""",
         note="Purchase flag recorded by the messaging source; it cannot be linked to order revenue.",
+        description="The share of messages that led to a purchase.",
     ),
     # ----------------------------------------------------------------- Coupon
     Card(
@@ -307,6 +326,7 @@ CARDS: list[Card] = [
         FROM coupon_redemptions r JOIN customers c ON c.id = r.customer_id
         WHERE {STORE.format(alias='r')} GROUP BY 1""",
         unavailable={"dnb": "Dunnhumby records only redeemed coupons, not coupons offered, so the rate has no denominator."},
+        description="The share of coupons given out that customers actually used.",
     ),
     # --------------------------------------------------------------- Customer
     Card(
@@ -325,6 +345,7 @@ CARDS: list[Card] = [
         WHERE r.rank <= 10 ORDER BY r.source, r.rank""",
         unavailable={"cpn": SYNTHETIC_ORDERS},
         note="Actual net revenue per customer over the observed window; returns are netted in.",
+        description="Your 10 customers who spent the most.",
     ),
     Card(
         21, "avg_items_per_order_by_month", "Avg Items per Order by Month", "Order", SERIES, "number",
@@ -336,6 +357,7 @@ CARDS: list[Card] = [
         FROM order_totals WHERE total > 0 GROUP BY source, month ORDER BY source, month""",
         unavailable={"cpn": SYNTHETIC_ORDERS},
         note="Monthly version of Avg Items per Order: units and order lines per purchase order.",
+        description="How many items people bought per order, month by month.",
     ),
     Card(
         22, "total_products", "Total Products", "Product", VALUE, "count",
@@ -344,6 +366,7 @@ CARDS: list[Card] = [
                count(*) FILTER (WHERE EXISTS (SELECT 1 FROM order_items oi WHERE oi.product_id = p.id)) AS products_sold
         FROM products p WHERE {STORE.format(alias='p')} GROUP BY 1""",
         note="Products in the catalogue; products_sold = products with at least one order line.",
+        description="How many products you have, and how many have sold at least once.",
     ),
     Card(
         23, "products_sold_by_month", "Products Sold by Month", "Product", SERIES, "count",
@@ -353,6 +376,7 @@ CARDS: list[Card] = [
         FROM order_items oi JOIN orders o ON o.id = oi.order_id
         WHERE {STORE.format(alias='o')} GROUP BY 1, 2 ORDER BY 1, 2""",
         note="Distinct products with at least one order line in each month.",
+        description="How many different products sold each month.",
     ),
 ]
 

@@ -8,7 +8,9 @@ add them in Review, and list every required link or field still missing.
 They never change a mapping by themselves.
 """
 from apps.mapping.schema_catalog import get_catalog, INGESTIBLE_TABLES
-from .compiler import NATURAL, DEFAULTS, FALSE_FIELDS, CHANNELS, blank, read_file
+from decimal import DecimalException
+
+from .compiler import NATURAL, DEFAULTS, FALSE_FIELDS, CHANNELS, blank, convert, fetch_many, read_file
 
 SYSTEM_LINKS = {"store_id", "workflow_execution_id"}  # set by the platform, never by an upload
 FILLED_BY_IMPORT = {"id", "store_id", "created_at", "updated_at"}
@@ -141,6 +143,39 @@ def missing_requirements(selected, unsaved=None):
                            "severity": severity, "files": files_by_table[table], "message": message, "fix": fix,
                            "auto_fix": auto_fix})
     return issues
+
+
+def unknown_holidays(file, assignments):
+    """Rows of a file whose holiday is not in the shared holiday calendar.
+
+    Holidays are shared reference data: preprocessing only accepts rows that
+    already exist. This repeats its conversion and lookup so Review can say so
+    before preprocessing runs. Returns the number of rows that would fail.
+    """
+    columns = {column: assignment["sources"][0] for (table, column), assignment in assignments.items()
+               if table == "holidays" and assignment.get("operation") == "value"}
+    if not columns:
+        return 0
+    specs = get_catalog().tables["holidays"]
+    failed, keys = 0, []
+    for row in read_file(file):
+        values = {}
+        try:
+            for column, source in columns.items():
+                values[column] = convert(row.get(source), specs[column])
+        except (ValueError, TypeError, DecimalException, OverflowError):
+            failed += 1
+            continue
+        if all(value is None for value in values.values()):
+            continue  # an empty row is ignored by preprocessing too
+        if values.get("date") is None or values.get("holiday") is None:
+            failed += 1
+            continue
+        keys.append((str(values["date"]), values["holiday"]))
+    if keys:
+        known = {(str(row["date"]), row["holiday"]) for row in fetch_many("holidays", "date", [key[0] for key in keys])}
+        failed += sum(key not in known for key in keys)
+    return failed
 
 
 def mentioned_only(selected):

@@ -47,7 +47,7 @@ def test_leftover_queue_in_mapped_file_is_settled_and_unblocks_review(client):
     assert resume_interrupted() == 0  # nothing left to continue
 
     # Save is available again.
-    reviewed = review(client, detail.data, {'one.csv': [('email', 'customers', 'email')]})
+    reviewed = review(client, detail.data, {'one.csv': [('customer', 'customers', 'source_customer_id'), ('email', 'customers', 'email')]})
     assert reviewed['status'] == 'reviewed'
 
 

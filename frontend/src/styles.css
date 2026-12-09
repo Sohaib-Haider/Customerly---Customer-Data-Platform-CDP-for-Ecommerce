@@ -716,7 +716,8 @@ dd { font-size: 13px !important; color: #111827 !important; }
 /* Analytics KPI tiles — reference style */
 .kpi-tile { position: relative; overflow: hidden; gap: 8px; padding: 20px 22px 0 !important; min-height: 190px; border-radius: 18px !important; background: #fff; }
 .kpi-tile-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
-.kpi-tile-name { font-size: 12px !important; font-weight: 600 !important; letter-spacing: .6px; text-transform: uppercase; color: #6b7280 !important; }
+.kpi-tile-name { font-size: 15px !important; font-weight: 700 !important; letter-spacing: -.1px; line-height: 1.3; color: #111827 !important; }
+.kpi-tile-desc { margin: -2px 0 4px; font-size: 12.5px; line-height: 1.45; color: #4b5563; }
 .kpi-tile-icon { display: grid; place-items: center; width: 30px; height: 30px; flex: none; border: 1px solid #eef0f3; border-radius: 8px; background: #fafbfc; }
 .kpi-tile-value { font-size: 34px !important; font-weight: 600 !important; letter-spacing: -.8px; color: #111827; }
 .kpi-tile-trend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; }

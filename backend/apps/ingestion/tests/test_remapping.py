@@ -49,7 +49,7 @@ def test_retry_rejects_unknown_files_fields_and_protected_approvals(client):
     for file_id, columns in ((str(uuid.uuid4()), ['email']), (file['id'], ['nonexistent'])):
         result = client.post(url, {'revision': body['revision'], 'files': [{'file_id': file_id, 'columns': columns}]}, format='json')
         assert result.status_code == 400
-    body = review(client, body, {'one.csv': [('email', 'customers', 'email')]})
+    body = review(client, body, {'one.csv': [('customer', 'customers', 'source_customer_id'), ('email', 'customers', 'email')]})
     with patch('apps.ingestion.remapping.map_csv') as run:
         result = client.post(url, {'revision': body['revision'], 'files': [{'file_id': file['id'], 'columns': ['email']}]}, format='json')
         assert result.status_code == 400

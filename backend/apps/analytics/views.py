@@ -19,7 +19,7 @@ def describe(card):
     return {
         "id": card.id, "key": card.key, "name": card.name, "category": card.category,
         "kind": card.kind, "unit": card.unit, "sources": list(card.sources),
-        "dimensions": list(card.dimensions),
+        "dimensions": list(card.dimensions), "description": card.description,
     }
 
 

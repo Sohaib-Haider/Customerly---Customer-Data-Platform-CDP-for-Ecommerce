@@ -243,6 +243,7 @@ def review_batch(principal, batch_id, revision, files, segment_options):
             raise ValidationError("Review must include each file exactly once.")
         if segment_options.get("clv", {}).get("enabled") and not batch.source.currency:
             raise ValidationError("CLV requires the source's declared currency.")
+        selected = []
         for decisions in files:
             file = uploaded[str(decisions["file_id"])]
             result = MappingResult.from_dict(file.document)
@@ -273,10 +274,24 @@ def review_batch(principal, batch_id, revision, files, segment_options):
             channel, _ = channel_fix(file, decisions)
             if channel:
                 decisions["calculations"] = [*decisions["calculations"], channel]
-            selection(file, decisions)  # validate relationship/calculation requests immediately
+            assignments, _ = selection(file, decisions)  # validate relationship/calculation requests immediately
+            selected.append((file, decisions, assignments))
             file.status = "reviewed"
             file.save(update_fields=["approved_document", "status"])
             canonical_upload(file, batch, "reviewed")
+        # Stop here, not in preprocessing, when the batch can never be saved:
+        # a required link/field no column provides, or holidays not in the shared calendar.
+        from .relationships import missing_requirements, unknown_holidays
+        problems = [f"{issue['message']} {issue['fix']}" for issue in missing_requirements(selected)
+                    if issue["severity"] == "blocker" and not issue["auto_fix"]]
+        for file, _, assignments in selected:
+            count = unknown_holidays(file, assignments)
+            if count:
+                problems.append(f"{file.original_name}: {count} holiday row{'s' if count != 1 else ''} "
+                                f"{'are' if count != 1 else 'is'} not in the shared holiday calendar. Holidays can't be "
+                                "added by an upload; set this file's columns to Skip.")
+        if problems:
+            raise ValidationError(" ".join(problems))
         options = {"churn": {"enabled": True, "update_memberships": False}, **segment_options}
         batch.review = serializable({"files": files, "segment_options": options})
         batch.revision += 1

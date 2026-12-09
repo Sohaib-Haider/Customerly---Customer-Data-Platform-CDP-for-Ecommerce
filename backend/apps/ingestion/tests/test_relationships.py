@@ -121,3 +121,35 @@ def test_mapped_files_carry_their_links(client):
 def test_autofix_endpoint_is_gone(client):
     body = mapped(client, [ORDERS], "k", source(client))
     assert client.post(f"/api/ingestion/batches/{body['id']}/autofix/", {"revision": body["revision"]}, format="json").status_code == 404
+
+
+def _review_post(client, body, targets):
+    decisions = [{"file_id": file["id"], "bindings": [], "identity_columns": {}, "deduplicate": False,
+                  "set_targets": [{"source_column": col, "target_table": table, "target_column": target}
+                                  for col, table, target in targets.get(file["name"], [])]} for file in body["files"]]
+    return client.post(f"/api/ingestion/batches/{body['id']}/review/", {"revision": body["revision"], "files": decisions,
+                       "segment_options": {"churn": {"enabled": False}}}, format="json")
+
+
+def test_message_file_without_a_campaign_column_is_stopped_at_review(client):
+    file = ("messages.csv", "Message ID,client_id,type,channel,sent\nm1,c1,promo,email,2026-01-02 10:00:00\n")
+    body = mapped(client, [file], "k", source(client))
+    result = _review_post(client, body, {"messages.csv": [
+        ("Message ID", "message_sends", "source_message_id"), ("client_id", "customers", "source_customer_id"),
+        ("type", "message_sends", "message_type"), ("channel", "message_sends", "channel"), ("sent", "message_sends", "sent_at")]})
+    assert result.status_code == 400
+    assert "message_sends.campaign_id is required" in str(result.data)
+
+
+def test_holidays_not_in_the_shared_calendar_are_stopped_at_review(client):
+    import uuid
+    from apps.analytics.tests.test_customer360 import insert
+    insert("holidays", id=str(uuid.uuid4()), date="2026-12-25", holiday="Christmas")
+    targets = {"holidays.csv": [("Date", "holidays", "date"), ("Holiday", "holidays", "holiday")]}
+    known = mapped(client, [("holidays.csv", "Date,Holiday\n2026-12-25,Christmas\n")], "k1", source(client))
+    assert _review_post(client, known, targets).status_code == 200
+    new = mapped(client, [("holidays.csv", "Date,Holiday\n2026-12-25,Christmas\n2026-07-04,Founders Day\n")], "k2",
+                 source(client, namespace="other"))
+    result = _review_post(client, new, targets)
+    assert result.status_code == 400
+    assert "1 holiday row is not in the shared holiday calendar" in str(result.data)

@@ -329,6 +329,7 @@ function KpiTile({ card, color, onEmpty }: { card: Card; color: string; onEmpty?
   }
   return <article className={`kpi-tile${wide ? ' wide' : roomy ? ' roomy' : ''}`} aria-busy={(metric.loading && !metric.data) || undefined} title={metric.data?.note || undefined}>
     <div className="kpi-tile-head"><span className="kpi-tile-name">{card.name}</span><i className="kpi-tile-icon" style={{ color }}><ChartNoAxesCombined size={15} /></i></div>
+    {card.description && <p className="kpi-tile-desc">{card.description}</p>}
     {body}
     {series.length > 1 ? <TileChart values={series} color={color} gradient={TILE_GRADIENTS[card.key]} upto={chartUpto !== undefined && series.length === (value as unknown[]).length ? chartUpto : undefined} /> : alt}
   </article>;
