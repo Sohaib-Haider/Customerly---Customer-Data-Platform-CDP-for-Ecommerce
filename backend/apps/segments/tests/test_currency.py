@@ -98,3 +98,51 @@ def test_churn_automatic_membership_uses_predicted_class(records):
     result = execute_customer('churn', records['store'].id, records['churn'].id, update_memberships=True)
     assert result['status'] == 'predicted'
     assert result['membership']['is_member'] == (result['prediction']['predicted_class'] == 1)
+
+
+def _prepare(store_id):
+    from ..services.jobs import enqueue, work_once
+    enqueue(store_id, '0')
+    while work_once():
+        pass
+
+
+def test_missing_currency_clv_result_is_recomputed_once_currency_is_declared(records):
+    from apps.ingestion.models import Source
+    from ..models import SegmentPrediction
+    customer = records['retail']
+    customer.source_customer_id = 'shop:001'
+    customer.save()
+    source = Source.objects.create(store_id=records['store'].id, namespace='shop', name='Shop', currency=None)
+    _prepare(records['store'].id)
+    row = SegmentPrediction.objects.get(customer=customer, segment_key='clv')
+    assert row.status == 'unavailable'
+    assert row.result['reasons'][0]['code'] == 'unsupported_currency'
+
+    source.currency = 'PKR'
+    source.save()
+    fx = Conversion('PKR', '0.005', '2011-12-01', 'test')
+    with patch('apps.segments.services.currency._reference_rate', return_value=fx):
+        _prepare(records['store'].id)
+    row.refresh_from_db()
+    assert row.status == 'predicted'
+    assert row.result['prediction']['currency'] == 'PKR'
+
+
+def test_results_saved_with_the_old_missing_currency_message_are_retried(records):
+    from apps.ingestion.models import Source
+    from ..models import SegmentPrediction
+    from ..services.jobs import _retry_currency_result
+    customer = records['retail']
+    customer.source_customer_id = 'shop:001'
+    customer.save()
+    Source.objects.create(store_id=records['store'].id, namespace='shop', name='Shop', currency=None)
+    _prepare(records['store'].id)
+    row = SegmentPrediction.objects.get(customer=customer, segment_key='clv')
+    # Exactly what earlier versions saved for a source without a currency.
+    row.result = {**row.result, 'reasons': [{'segment': 'clv', 'code': 'data_unavailable',
+        'message': 'CLV requires purchase history with a declared source currency.'}]}
+    row.save()
+    assert _retry_currency_result(row) is True
+    row.result = {**row.result, 'reasons': [{'segment': 'clv', 'code': 'data_unavailable', 'message': 'CLV requires purchase history.'}]}
+    assert _retry_currency_result(row) is False

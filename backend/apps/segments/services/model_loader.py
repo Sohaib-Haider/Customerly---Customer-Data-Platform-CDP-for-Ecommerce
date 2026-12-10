@@ -3,6 +3,7 @@
 from functools import lru_cache
 import hashlib
 from importlib.metadata import version
+import logging
 from pathlib import Path
 import platform
 import warnings
@@ -57,5 +58,9 @@ def check_recorded_versions(versions):
         raise SegmentError("invalid_artifact", "The model has no usable environment metadata.")
     current = {"python": platform.python_version()}
     current.update({name: version(name) for name in ("numpy", "pandas", "scikit-learn", "joblib")})
-    if any(versions.get(name) != value for name, value in current.items()):
+    mismatches = {name: (versions.get(name), value) for name, value in current.items() if versions.get(name) != value}
+    if mismatches:
+        # Server log only: tells whoever runs the backend exactly what to install.
+        progress('model.environment.mismatch', 'Installed versions differ from the versions the model was trained with.',
+                 level=logging.ERROR, **{name.replace('-', '_'): f'need {need}, found {found}' for name, (need, found) in mismatches.items()})
         raise SegmentError("incompatible_environment", "Use the dependency versions recorded in the model metadata.")

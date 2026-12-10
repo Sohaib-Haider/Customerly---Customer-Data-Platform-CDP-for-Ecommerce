@@ -6,7 +6,7 @@ from rest_framework.response import Response
 from core.api import BoundedJSONParser, ProcessingAPIView
 from .authentication import IngestionAuthentication
 from .models import Batch, Source
-from .serializers import (SourceSerializer, CreateBatchSerializer, MapSerializer,
+from .serializers import (SourceSerializer, SourceCurrencySerializer, CreateBatchSerializer, MapSerializer,
                           ReviewSerializer, RevisionSerializer, PageSerializer, EventsQuerySerializer)
 from . import services
 from .storage import storage
@@ -43,6 +43,22 @@ class SourcesView(IngestionView):
         if any(getattr(source, key) != value for key, value in data.items()):
             raise services.Conflict("This source namespace is already registered with different immutable metadata.")
         return Response({"id": str(source.id), **data}, status=201 if created else 200)
+
+
+class SourceView(IngestionView):
+    """PATCH /api/ingestion/sources/<id>/ - declare the currency of an older source, once."""
+
+    def patch(self, request, source_id):
+        data = self.validated(SourceCurrencySerializer, request.data)
+        sources = Source.objects.filter(id=source_id, store_id=request.user.store_id)
+        # One conditional update, so two concurrent requests cannot both succeed.
+        if sources.filter(currency__isnull=True).update(currency=data["currency"]):
+            source = sources.get()
+            return Response({"id": str(source.id), "namespace": source.namespace, "name": source.name,
+                             "currency": source.currency, "analytics_profile": source.analytics_profile})
+        if not sources.exists():
+            raise Http404  # Never reveal sources of another store.
+        raise services.Conflict("This source already has a currency; it cannot be changed.")
 
 
 class BatchesView(IngestionView):

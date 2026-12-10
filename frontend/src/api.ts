@@ -1,3 +1,13 @@
+import { markOffline, markOnline } from './offline';
+
+/** The backend could not be reached at all (no internet, or Django is down): no response came back. */
+export class NetworkError extends Error {
+  constructor() {
+    super('Cannot reach the backend. Check your internet connection and that Django is running.');
+    this.name = 'NetworkError';
+  }
+}
+
 export class ApiError extends Error {
   constructor(public status: number, public body: any) {
     super(readError(body, status));
@@ -28,8 +38,10 @@ export class ApiClient {
     try { response = await fetch(path, { ...options, headers, cache: 'no-store' }); }
     catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') throw error;
-      throw new Error('Cannot reach the backend. Check that Django is running and the development proxy is configured.');
+      markOffline();
+      throw new NetworkError();
     }
+    markOnline();
     if (response.status === 401 && !retried) {
       // Signed-in users: fetch a fresh workspace token and retry this request once.
       const fresh = this.renew ? await this.renew().catch(() => null) : undefined;
@@ -45,6 +57,9 @@ export class ApiClient {
   get<T = any>(path: string, signal?: AbortSignal) { return this.request<T>(path, { signal }); }
   post<T = any>(path: string, body: unknown) {
     return this.request<T>(path, { method: 'POST', body: body instanceof FormData ? body : JSON.stringify(body) });
+  }
+  patch<T = any>(path: string, body: unknown) {
+    return this.request<T>(path, { method: 'PATCH', body: JSON.stringify(body) });
   }
   async upload<T = any>(path: string, form: FormData, onProgress: (files: { loaded: number; total: number; percent: number }[]) => void, retried = false): Promise<T> {
     // Explicit multipart byte ranges let one atomic batch report actual file transfer progress.
@@ -75,7 +90,7 @@ export class ApiClient {
       xhr.upload.onprogress = event => { if (event.lengthComputable) report(event.loaded); };
       xhr.upload.onload = () => report(payload.size);
       xhr.onload = () => resolve({ status: xhr.status, text: xhr.responseText });
-      xhr.onerror = () => reject(new Error('Upload connection interrupted. Retry using the same files; your upload key prevents duplicate batches.'));
+      xhr.onerror = () => { markOffline(); reject(new Error('Upload connection interrupted. Retry using the same files; your upload key prevents duplicate batches.')); };
       xhr.onabort = () => reject(new DOMException('Upload cancelled.', 'AbortError'));
       xhr.send(payload);
     });

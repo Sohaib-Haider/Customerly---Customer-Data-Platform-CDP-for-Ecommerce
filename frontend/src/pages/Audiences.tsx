@@ -50,13 +50,21 @@ export function Audiences() {
     {audiences.loading && !audiences.data ? <div className="aud-grid">{[0, 1].map(i => <article className="aud-card" key={i} aria-busy="true"><Skeleton width={46} height={46} round={23} /><Skeleton width="50%" height={20} /><Skeleton width="80%" /><Skeleton width={140} height={140} round={70} /></article>)}<span className="sr-only" role="status">Loading audiences…</span></div> : <div className="aud-grid">{list.map(audience => { const churn = audience.key === 'churn'; const share = audience.total_customers ? audience.member_count / audience.total_customers : 0; const color = churn ? '#22c55e' : '#b51fe0'; return <article className={`aud-card ${churn ? 'green' : 'purple'}`} key={audience.key}>
       <div className="aud-card-head"><i>{churn ? <ShieldCheck size={22} /> : <Sparkles size={22} />}</i><div><h2>{churn ? 'Churn risk' : 'Future high-value / CLV'}</h2><Status value={audience.state} /></div><Link className="aud-open-icon" to={`/audiences/${audience.key}`} aria-label={`Open ${churn ? 'churn risk' : 'CLV'} audience`}><ArrowUpRight size={18} /></Link></div>
       <p className="aud-desc">{audience.description}</p>
-      <div className="aud-body"><div className="aud-ring"><svg viewBox="0 0 120 120" role="img" aria-label={`${number(share * 100, 1)}% of customers`}><circle cx="60" cy="60" r="50" fill="none" stroke="#eef2f7" strokeWidth="12" /><circle cx="60" cy="60" r="50" fill="none" stroke={color} strokeWidth="12" strokeLinecap="round" strokeDasharray={`${share * 314.16} 314.16`} transform="rotate(-90 60 60)" /></svg><div><strong>{number(share * 100, 1)}%</strong><small>of customers</small></div></div>
+      <div className="aud-body"><div className="aud-ring"><svg viewBox="0 0 120 120" role="img" aria-label={`${number(share * 100, 1)}% of customers`}><circle cx="60" cy="60" r="50" fill="none" stroke="#eef2f7" strokeWidth="12" /><circle cx="60" cy="60" r="50" fill="none" stroke={color} strokeWidth="12" strokeLinecap="round" strokeDasharray={`${share * 314.16} 314.16`} transform="rotate(-90 60 60)" className="anim-arc" /></svg><div><strong>{`${number(share * 100, 1)}%`}</strong><small>of customers</small></div></div>
         <ul className="aud-stats"><li><span>Audience members</span><b style={{ color }}>{number(audience.member_count)}</b></li><li><span>Saved predictions</span><b>{number(audience.predicted_count)}</b></li><li><span>Store customers</span><b>{number(audience.total_customers)}</b></li></ul></div>
       {(() => { const job = currentJobs.find(item => item.segment_key === audience.key); return job && job.status !== 'completed' ? <PreparationProgress job={job} /> : null; })()}
       <div className="aud-foot"><small>Updated {date(audience.last_computed_at)}</small><Link className="aud-explore" style={{ color }} to={`/audiences/${audience.key}`}>Explore customers<ArrowRight size={16} /></Link></div>
     </article>; })}</div>}
     </ConnectionRequired>{prepareOpen && <Modal title="Prepare audiences" onClose={() => setPrepareOpen(false)}><p>Start background preparation for both audiences. Customers are processed in batches, saved predictions are reused, and counts update as batches finish. Churn uses the model’s churn label.</p><form onSubmit={event => { event.preventDefault(); void prepare(); }}><p>CLV automatically selects the top 20% of eligible customers by predicted spending.</p><details><summary>Advanced settings (optional)</summary><label>Minimum predicted 90-day revenue for the CLV audience (GBP)<input type="number" min="0" step="any" value={threshold} onChange={event => setThreshold(event.target.value)} placeholder="Leave blank for automatic top 20%" /></label><p className="small muted">This shared cutoff is in GBP. Predictions from other currencies are compared using their GBP equivalent; displayed predictions stay in their source currency.</p></details><button className="button primary" type="submit" disabled={submitting}>{submitting ? 'Starting…' : 'Prepare audiences'}</button></form></Modal>}</>;
 }
+
+// Readable reasons for the failure codes people hit while setting up a laptop or a source.
+const FAILURE_REASONS: Record<string, string> = {
+  incompatible_environment: "The backend's Python or library versions don't match the trained models. Run the backend with Python 3.13.3 and the pinned requirements, then press Prepare audiences.",
+  unsupported_currency: 'Set your source currency on the Sources page, then press Prepare audiences.',
+  currency_rate_unavailable: 'No exchange rate is available right now (the backend needs internet access for currency conversion). Try again later.',
+};
+export function failureReason(code: string) { return FAILURE_REASONS[code] || `Reason: ${code}.`; }
 
 export function PreparationProgress({ job }: { job?: PreparationJob | null }) {
   if (!job) return null;
@@ -65,9 +73,9 @@ export function PreparationProgress({ job }: { job?: PreparationJob | null }) {
     : job.status === 'running' ? 'Preparing…' : job.status === 'completed' ? 'Completed' : 'Failed — press Prepare audiences to resume';
   return <div className="small prep-progress" role="status" aria-live="polite" aria-label={`${job.segment_key} preparation`} style={{ marginTop: 12 }}>
     <b>{title}</b>
-    <div className="prep-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><i style={{ width: `${percent}%` }} /></div>
+    <div className="prep-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><i className="anim-grow-x" style={{ width: `${percent}%` }} /></div>
     <p>{number(job.processed)} / {number(job.total)} customers · {number(job.predicted)} predicted · {number(job.unavailable)} unavailable · {number(job.reused)} reused · {number(job.member_count)} members</p>
-    {job.status === 'failed' && <p>Reason: {job.error_code}. Earlier saved batches are preserved.</p>}
+    {job.status === 'failed' && <p>{failureReason(job.error_code)} Earlier saved batches are preserved.</p>}
     {job.stale && <p className="notice warning">New data was saved after this preparation started. Prepare audiences again to include it.</p>}
     <small>Last progress {date(job.updated_at)}</small>
   </div>;

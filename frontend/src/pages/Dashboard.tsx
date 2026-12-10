@@ -7,6 +7,7 @@ import { useResource } from '../hooks';
 import { currencySymbol, date, display, label, money, number } from '../format';
 import { AreaChart, Donut } from '../components/charts';
 import { DataIllustration } from '../components/illustrations';
+import { useMorph } from '../components/morph';
 import { Badge, ConnectionRequired, Empty, ErrorNotice, Loading, PageHeader, Skeleton, Status } from '../components/ui';
 import type { Audience, Card, Metric, Page, Row } from '../types';
 
@@ -14,11 +15,15 @@ type Series = Row[];
 const pct = (value: number, total: number) => total ? Math.round((value / total) * 1000) / 10 : 0;
 
 function firstSource(metric?: Metric | null) { return Object.keys(metric?.results || {})[0]; }
+// Money KPIs are withheld for a source whose currency was never declared; say so instead of showing 0 or "no orders".
+const CURRENCY_UNVERIFIED = /currency has not been verified/i;
+function currencyUnverified(metric: Metric | null | undefined, source?: string) { return !!source && CURRENCY_UNVERIFIED.test(metric?.unavailable?.[source] || ''); }
+function CurrencyMissing() { return <p className="muted">Set your source currency to see revenue. <Link className="dash-link" to="/uploads">Go to Sources →</Link></p>; }
 
 function Trend({ value, suffix }: { value: number | null; suffix: string }) {
   if (value === null || !Number.isFinite(value)) return <small className="dash-trend">{suffix}</small>;
   const up = value >= 0;
-  return <small className={`dash-trend ${up ? 'up' : 'down'}`}><b>{up ? '+' : ''}{number(value, 1)}%</b> {suffix}</small>;
+  return <small className={`dash-trend ${up ? 'up' : 'down'}`}><b>{`${up ? '+' : ''}${number(value, 1)}%`}</b> {suffix}</small>;
 }
 
 function Sparkline({ values, color, label: name }: { values: number[]; color: string; label: string }) {
@@ -27,13 +32,13 @@ function Sparkline({ values, color, label: name }: { values: number[]; color: st
   const w = 120, h = 46, pad = 5; const max = Math.max(...values), min = Math.min(...values); const span = max - min || 1;
   const pts = values.map((v, i) => [pad + (i * (w - pad * 2)) / (values.length - 1), h - pad - ((v - min) / span) * (h - pad * 2)] as [number, number]);
   const line = smoothPath(pts); const last = pts[pts.length - 1];
-  return <svg className="dash-spark" viewBox={`0 0 ${w} ${h}`} role="img" aria-label={`${name} trend over ${values.length} months`}><defs><linearGradient id={id} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={color} stopOpacity=".28" /><stop offset="100%" stopColor={color} stopOpacity="0" /></linearGradient></defs><path d={`${line} L${last[0]},${h} L${pts[0][0]},${h} Z`} fill={`url(#${id})`} /><path d={line} fill="none" stroke={color} strokeWidth="2.5" strokeLinecap="round" /><circle cx={last[0]} cy={last[1]} r="4" fill={color} stroke="#fff" strokeWidth="1.5" /></svg>;
+  return <svg className="dash-spark" viewBox={`0 0 ${w} ${h}`} role="img" aria-label={`${name} trend over ${values.length} months`}><defs><linearGradient id={id} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={color} stopOpacity=".28" /><stop offset="100%" stopColor={color} stopOpacity="0" /></linearGradient></defs><path className="anim-grow-y" d={`${line} L${last[0]},${h} L${pts[0][0]},${h} Z`} fill={`url(#${id})`} /><path className="anim-draw" pathLength={1} d={line} fill="none" stroke={color} strokeWidth="2.5" strokeLinecap="round" /><circle className="anim-fade" cx={last[0]} cy={last[1]} r="4" fill={color} stroke="#fff" strokeWidth="1.5" /></svg>;
 }
 
 function MiniColumns({ values, color, label: name }: { values: number[]; color: string; label: string }) {
   if (values.length < 2) return null;
   const max = Math.max(...values, 1);
-  return <div className="dash-cols" role="img" aria-label={`${name} per month, ${values.length} months`}>{values.map((v, i) => <i key={i} title={number(v)} style={{ height: `${Math.max(8, (v / max) * 100)}%`, background: color, opacity: i === values.length - 1 ? 1 : 0.35 + (0.5 * i) / values.length }} />)}</div>;
+  return <div className="dash-cols" role="img" aria-label={`${name} per month, ${values.length} months`}>{values.map((v, i) => <i key={i} className="anim-grow-y" title={number(v)} style={{ animationDelay: `${i * 45}ms`, height: `${Math.max(8, (v / max) * 100)}%`, background: color, opacity: i === values.length - 1 ? 1 : 0.35 + (0.5 * i) / values.length }} />)}</div>;
 }
 
 function KpiCard({ title, Icon, tone, value, trend, loading, featured, spark }: { title: string; Icon: typeof Users; tone: string; value: string; trend: React.ReactNode; loading: boolean; featured?: boolean; spark?: React.ReactNode }) {
@@ -45,7 +50,7 @@ function KpiCard({ title, Icon, tone, value, trend, loading, featured, spark }: 
 
 function Rings({ rings, center, label: ringLabel }: { rings: { value: number; color: string }[]; center: string; label: string }) {
   const size = 200, stroke = 14;
-  return <div className="dash-rings"><svg viewBox={`0 0 ${size} ${size}`} role="img" aria-label={ringLabel}>{rings.map((ring, i) => { const r = 88 - i * (stroke + 6); const length = 2 * Math.PI * r; const dash = Math.max(0, Math.min(1, ring.value)) * length; return <g key={i}><circle cx="100" cy="100" r={r} fill="none" stroke="#eef2f7" strokeWidth={stroke} /><circle cx="100" cy="100" r={r} fill="none" stroke={ring.color} strokeWidth={stroke} strokeLinecap="round" strokeDasharray={`${dash} ${length - dash}`} transform="rotate(-90 100 100)" /></g>; })}</svg><strong>{center}</strong></div>;
+  return <div className="dash-rings"><svg viewBox={`0 0 ${size} ${size}`} role="img" aria-label={ringLabel}>{rings.map((ring, i) => { const r = 88 - i * (stroke + 6); const length = 2 * Math.PI * r; const dash = Math.max(0, Math.min(1, ring.value)) * length; return <g key={i}><circle cx="100" cy="100" r={r} fill="none" stroke="#eef2f7" strokeWidth={stroke} /><circle cx="100" cy="100" r={r} fill="none" stroke={ring.color} strokeWidth={stroke} strokeLinecap="round" strokeDasharray={`${dash} ${length - dash}`} transform="rotate(-90 100 100)" className="anim-arc" style={{ animationDelay: `${i * 120}ms` }} /></g>; })}</svg><strong>{center}</strong></div>;
 }
 
 const TIERS = [{ name: 'Platinum', tone: 'platinum' }, { name: 'Platinum', tone: 'platinum' }, { name: 'Gold', tone: 'gold' }, { name: 'Gold', tone: 'gold' }, { name: 'Silver', tone: 'silver' }, { name: 'Silver', tone: 'silver' }];
@@ -62,7 +67,7 @@ function smoothPath(points: [number, number][]) {
 
 const RANGES = [{ key: '30', name: 'Last 30 Days', days: 30, step: 2 }, { key: '90', name: 'Last 90 Days', days: 90, step: 6 }, { key: 'all', name: 'All time', days: 0, step: 14 }];
 
-function RevenuePanel({ source, currency, total, loadingTotal }: { source?: string; currency?: string | null; total: number | null; loadingTotal: boolean }) {
+function RevenuePanel({ source, currency, total, loadingTotal, currencyMissing = false }: { source?: string; currency?: string | null; total: number | null; loadingTotal: boolean; currencyMissing?: boolean }) {
   const daily = useResource<Metric>('/api/kpis/total_revenue/?by=day');
   const [range, setRange] = useState('30');
   const all = ((source && daily.data?.results[source]) || []) as Row[];
@@ -73,9 +78,12 @@ function RevenuePanel({ source, currency, total, loadingTotal }: { source?: stri
   const rangeTotal = spec.days ? sum(current) : total ?? sum(all);
   const change = previous.length ? ((sum(current) - sum(previous)) / Math.abs(sum(previous) || 1)) * 100 : null;
   const perDay = current.length ? sum(current) / current.length : 0;
+  if (currencyMissing) return <section className="panel dash-revenue" aria-label="Revenue overview">
+    <div className="dash-head"><h2>Revenue overview</h2></div><CurrencyMissing />
+  </section>;
   return <section className="panel dash-revenue" aria-label="Revenue overview">
     <div className="dash-head"><h2>Revenue overview</h2><select className="rev-range" aria-label="Revenue period" value={range} onChange={event => setRange(event.target.value)}>{RANGES.map(item => <option key={item.key} value={item.key}>{item.name}</option>)}</select></div>
-    <div className="rev-summary"><div><span className="dash-sub">Total revenue</span>{(loadingTotal && !spec.days) || (daily.loading && !daily.data) ? <Skeleton width={180} height={32} /> : <div className="dash-big">{money(rangeTotal, currency)}{change !== null && <span className={`dash-pill ${change >= 0 ? 'up' : 'down'}`}>{change >= 0 ? '▲' : '▼'} {number(Math.abs(change), 2)}%</span>}<span className="dash-pill up" title="Average revenue per day in this period">{money(perDay, currency)}/day</span></div>}</div>
+    <div className="rev-summary"><div><span className="dash-sub">Total revenue</span>{(loadingTotal && !spec.days) || (daily.loading && !daily.data) ? <Skeleton width={180} height={32} /> : <div className="dash-big">{money(rangeTotal, currency)}{change !== null && <span className={`dash-pill ${change >= 0 ? 'up' : 'down'}`}>{change >= 0 ? '▲' : '▼'} {`${number(Math.abs(change), 2)}%`}</span>}<span className="dash-pill up" title="Average revenue per day in this period">{`${money(perDay, currency)}/day`}</span></div>}</div>
       </div>
     <ErrorNotice error={daily.error} retry={daily.refresh} />
     {daily.loading && !daily.data ? <Loading text="Loading revenue over time…" /> : <RevenueChart rows={pickRows(current)} currency={currency} />}
@@ -85,13 +93,13 @@ function RevenuePanel({ source, currency, total, loadingTotal }: { source?: stri
 function RevenueChart({ rows, currency }: { rows: Row[]; currency?: string | null }) {
   const box = useRef<HTMLDivElement>(null); const [width, setWidth] = useState(720); const [active, setActive] = useState<number | null>(null);
   useEffect(() => { const el = box.current; if (!el) return; const ro = new ResizeObserver(([entry]) => setWidth(Math.max(320, entry.contentRect.width))); ro.observe(el); return () => ro.disconnect(); }, []);
-  if (!rows.length) return <p className="muted">Revenue appears once orders are imported.</p>;
   const values = rows.map(row => Number(row.revenue) || 0);
   const height = 250, left = 56, right = 8, top = 14, bottom = 214, track = bottom + 16;
   const max = Math.max(...values, 0) * 1.12 || 1; const min = Math.min(0, ...values);
   const x = (i: number) => left + (rows.length === 1 ? (width - left - right) / 2 : (i * (width - left - right)) / (rows.length - 1));
   const y = (v: number) => bottom - ((v - min) / (max - min)) * (bottom - top);
-  const points = values.map((v, i) => [x(i), y(v)] as [number, number]);
+  const points = useMorph(values.map((v, i) => [x(i), y(v)] as [number, number]));
+  if (!rows.length) return <p className="muted">Revenue appears once orders are imported.</p>;
   const line = smoothPath(points);
   const ticks = [0, 0.2, 0.4, 0.6, 0.8, 1].map(t => min + t * (max - min));
   const short = (v: number) => Math.abs(v) >= 1e6 ? `${number(v / 1e6, 1)}M` : Math.abs(v) >= 1e3 ? `${number(v / 1e3, 0)}k` : number(v, 0);
@@ -112,8 +120,8 @@ function RevenueChart({ rows, currency }: { rows: Row[]; currency?: string | nul
       onKeyDown={event => { if (event.key === 'ArrowRight') setActive(i => Math.min(rows.length - 1, (i ?? -1) + 1)); if (event.key === 'ArrowLeft') setActive(i => Math.max(0, (i ?? rows.length) - 1)); if (event.key === 'Escape') setActive(null); }}>
       <defs><pattern id="rev-hatch" width="4" height="4" patternUnits="userSpaceOnUse"><line x1="2" y1="0" x2="2" y2="4" stroke="#5ec8f2" strokeWidth="1" strokeDasharray="1 1.6" /></pattern><clipPath id={clipId}><rect x={left} y={0} width={width - left - right} height={bottom + 2} /></clipPath></defs>
       {ticks.map(t => <g key={t}><line x1={left} x2={width - right} y1={y(t)} y2={y(t)} stroke="#f1f3f6" /><text x={left - 22} y={y(t) + 4} textAnchor="end" className="rev-axis">{short(t)}</text><line x1={left - 14} x2={left - 9} y1={y(t)} y2={y(t)} stroke="#111827" strokeWidth="1.5" /></g>)}
-      {band && <path d={band} fill="url(#rev-hatch)" clipPath={`url(#${clipId})`} />}
-      <path d={line} fill="none" stroke="#1e88e5" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" clipPath={`url(#${clipId})`} />
+      {band && <path className="anim-fade" d={band} fill="url(#rev-hatch)" clipPath={`url(#${clipId})`} />}
+      <path className="anim-draw" pathLength={1} d={line} fill="none" stroke="#1e88e5" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" clipPath={`url(#${clipId})`} />
       <rect x={left - 20} y={track} width={width - left - right + 20} height="8" rx="4" fill="#e9ebef" />
       <rect x={bandStart} y={track - 4} width={bandEnd - bandStart} height="3" rx="1.5" fill="#1e9bf0" />
       {labelIdx.map((idx, i) => { const cell = (width - left - right + 20) / (segments + 1); const cx = left - 20 + cell * i + cell / 2; return <g key={i}>{i > 0 && <line x1={left - 20 + cell * i} x2={left - 20 + cell * i} y1={track + 10} y2={height + 38} stroke="#e5e7eb" />}<text x={i === 0 ? left - 20 : i === segments ? width - right : cx} y={height + 30} textAnchor={i === 0 ? 'start' : i === segments ? 'end' : 'middle'} className="rev-axis x">{short2(rows[idx])}</text></g>; })}
@@ -131,6 +139,7 @@ export function Dashboard() {
   const revenue = useResource<Metric>('/api/kpis/total_revenue/');
   const aov = useResource<Metric>('/api/kpis/average_order_value/');
   const monthly = useResource<Metric>('/api/kpis/revenue_by_month/');
+  const orders = useResource<Metric>('/api/kpis/total_orders/');
   const ordersByMonth = useResource<Metric>('/api/kpis/total_orders/?by=month');
   const items = useResource<Metric>('/api/kpis/avg_items_per_order/');
   const itemsByMonth = useResource<Metric>('/api/kpis/avg_items_per_order_by_month/');
@@ -142,7 +151,9 @@ export function Dashboard() {
   const topProducts = useResource<Metric>('/api/kpis/top_products_by_revenue/');
   const audiences = useResource<{ audiences: Audience[] }>('/api/audiences/');
 
-  const source = firstSource(revenue.data) || firstSource(customers.data);
+  const source = firstSource(revenue.data) || firstSource(orders.data) || firstSource(customers.data);
+  const currencyMissing = currencyUnverified(revenue.data, source);
+  const ordersRow = (source && orders.data?.results[source]) as Row | undefined;
   const currency = source ? revenue.data?.sources[source]?.currency : null;
   const totalCustomers = Object.values(customers.data?.results || {}).reduce((sum, row) => sum + Number((row as Row).customers || 0), 0);
   const revenueRow = (source && revenue.data?.results[source]) as Row | undefined;
@@ -176,31 +187,31 @@ export function Dashboard() {
     <ErrorNotice error={customers.error || revenue.error || aov.error || monthly.error} retry={() => { customers.refresh(); revenue.refresh(); aov.refresh(); monthly.refresh(); }} />
     <div className="dash-grid">
       <div className="dash-kpis">
-        <KpiCard featured tone="blue" title="Total customers" Icon={Users} loading={busy(customers)} value={number(totalCustomers)} trend={<small className="dash-trend"><b className="dash-new">▲ +{number(newLast)}</b> new last month</small>} />
-        <KpiCard tone="orange" title="Purchase orders" Icon={ShoppingBag} loading={busy(revenue)} value={revenueRow ? number(revenueRow.purchase_orders) : '—'} trend={<small className="dash-trend">{revenueRow ? <><b className="down-text">{number(revenueRow.return_orders)}</b> returns</> : 'No orders yet'}</small>} spark={<Sparkline values={orderSpark} color="#f59e0b" label="Purchase orders" />} />
+        <KpiCard featured tone="blue" title="Total customers" Icon={Users} loading={busy(customers)} value={number(totalCustomers)} trend={<small className="dash-trend"><b className="dash-new">{`▲ +${number(newLast)}`}</b> new last month</small>} />
+        <KpiCard tone="orange" title="Purchase orders" Icon={ShoppingBag} loading={busy(orders)} value={ordersRow ? number(ordersRow.purchase_orders) : '—'} trend={<small className="dash-trend">{ordersRow ? <><b className="down-text">{number(ordersRow.return_orders)}</b> returns</> : 'No orders yet'}</small>} spark={<Sparkline values={orderSpark} color="#f59e0b" label="Purchase orders" />} />
 
-        <KpiCard tone="green" title="Avg order value" Icon={ChartNoAxesCombined} loading={busy(aov)} value={aovRow ? money(aovRow.average_order_value, currency) : '—'} trend={<small className="dash-trend">per order</small>} spark={<Sparkline values={aovSpark} color="#22c55e" label="Avg order value" />} />
+        <KpiCard tone="green" title="Avg order value" Icon={ChartNoAxesCombined} loading={busy(aov)} value={aovRow ? money(aovRow.average_order_value, currency) : '—'} trend={<small className="dash-trend">{currencyMissing ? 'Set source currency' : 'per order'}</small>} spark={<Sparkline values={aovSpark} color="#22c55e" label="Avg order value" />} />
         <KpiCard tone="purple" title="Total products" Icon={Package} loading={busy(products)} value={productsRow ? number(productsRow.products) : '—'} trend={<small className="dash-trend">{unitsLast !== null ? <><b>{number(unitsLast)}</b> sold last month</> : 'No sales yet'}</small>} spark={<MiniColumns values={unitsSpark} color="#b51fe0" label="Units sold" />} />
       </div>
 
-      <RevenuePanel source={source} currency={currency} total={revenueRow ? Number(revenueRow.revenue) : null} loadingTotal={busy(revenue)} />
+      <RevenuePanel source={source} currency={currency} total={revenueRow ? Number(revenueRow.revenue) : null} loadingTotal={busy(revenue)} currencyMissing={currencyMissing} />
 
       <section className="panel dash-top" aria-label="Top customers">
         <div className="dash-head"><h2>Top customers</h2><Link className="dash-link" to="/customers">View all</Link></div>
-        {busy(top) ? <Loading text="Loading top customers…" /> : topRows.length ? <ul className="dash-top-list">{topRows.map((row, i) => { const name = row.email ? String(row.email).split('@')[0] : String(row.customer); const tier = TIERS[i]; return <li key={String(row.id)}><Link to={`/customers/${row.id}`}><span className="dash-avatar">{name.slice(0, 2).toUpperCase()}</span><div><b>{name}</b><small>{money(row.revenue, currency)} · {number(row.purchase_orders)} orders</small></div><span className={`dash-tier ${tier.tone}`}>{tier.name}</span></Link></li>; })}</ul> : <p className="muted">Top customers appear once orders are imported.</p>}
+        {busy(top) ? <Loading text="Loading top customers…" /> : currencyMissing ? <CurrencyMissing /> : topRows.length ? <ul className="dash-top-list">{topRows.map((row, i) => { const name = row.email ? String(row.email).split('@')[0] : String(row.customer); const tier = TIERS[i]; return <li key={String(row.id)}><Link to={`/customers/${row.id}`}><span className="dash-avatar">{name.slice(0, 2).toUpperCase()}</span><div><b>{name}</b><small>{money(row.revenue, currency)} · {number(row.purchase_orders)} orders</small></div><span className={`dash-tier ${tier.tone}`}>{tier.name}</span></Link></li>; })}</ul> : <p className="muted">Top customers appear once orders are imported.</p>}
       </section>
 
       <div className="dash-pair">
         <section className="panel dash-category" aria-label="Revenue by category">
           <div className="dash-head"><h2>Revenue by category</h2></div>
-          {busy(byCategory) ? <Loading text="Loading revenue by category…" /> : catRows.length ? <div className="dash-cat">
-            <div className="dash-donut"><svg viewBox="0 0 120 120" role="img" aria-label={`Revenue split across ${catRows.length} categories`}>{(() => { let start = 0; const r = 46, len = 2 * Math.PI * r; return catRows.map((row, k) => { const part = catTotal ? row.value / catTotal : 0; const dash = Math.max(0, part * len - 2); const el = <circle key={row.name} cx="60" cy="60" r={r} fill="none" stroke={CAT_COLORS[k % CAT_COLORS.length]} strokeWidth="16" strokeDasharray={`${dash} ${len - dash}`} strokeDashoffset={-start} transform="rotate(-90 60 60)" />; start += part * len; return el; }); })()}</svg><div><strong>{shortMoney(catTotal, currency)}</strong><small>Revenue</small></div></div>
-            <ul className="dash-legend">{catRows.map((row, k) => <li key={row.name}><i style={{ background: CAT_COLORS[k % CAT_COLORS.length] }} /><span title={row.name}><em className="dash-dot" style={{ background: CAT_COLORS[k % CAT_COLORS.length] }} />{row.name}</span><b>{number(catTotal ? (row.value / catTotal) * 100 : 0, 0)}%</b></li>)}</ul>
+          {busy(byCategory) ? <Loading text="Loading revenue by category…" /> : currencyMissing ? <CurrencyMissing /> : catRows.length ? <div className="dash-cat">
+            <div className="dash-donut"><svg viewBox="0 0 120 120" role="img" aria-label={`Revenue split across ${catRows.length} categories`}>{(() => { let start = 0; const r = 46, len = 2 * Math.PI * r; return catRows.map((row, k) => { const part = catTotal ? row.value / catTotal : 0; const dash = Math.max(0, part * len - 2); const el = <circle key={row.name} cx="60" cy="60" r={r} fill="none" stroke={CAT_COLORS[k % CAT_COLORS.length]} strokeWidth="16" strokeDasharray={`${dash} ${len - dash}`} strokeDashoffset={-start} transform="rotate(-90 60 60)" className="anim-arc" style={{ animationDelay: `${k * 90}ms` }} />; start += part * len; return el; }); })()}</svg><div><strong>{shortMoney(catTotal, currency)}</strong><small>Revenue</small></div></div>
+            <ul className="dash-legend">{catRows.map((row, k) => <li key={row.name}><i style={{ background: CAT_COLORS[k % CAT_COLORS.length] }} /><span title={row.name}><em className="dash-dot" style={{ background: CAT_COLORS[k % CAT_COLORS.length] }} />{row.name}</span><b>{`${number(catTotal ? (row.value / catTotal) * 100 : 0, 0)}%`}</b></li>)}</ul>
           </div> : <p className="muted">Category revenue appears once products have categories.</p>}
         </section>
         <section className="panel dash-products" aria-label="Top products">
           <div className="dash-head"><h2>Top products</h2><Link className="dash-link" to="/metrics">All metrics</Link></div>
-          {busy(topProducts) ? <Loading text="Loading top products…" /> : productRows.length ? <table className="dash-prod-table"><thead><tr><th>Product name</th><th>Units</th><th>Revenue</th></tr></thead><tbody>{productRows.map(row => <tr key={String(row.product_id)}><td><span className="dash-prod-rank">{String(row.rank)}</span><span className="dash-prod-name" title={String(row.product)}>{String(row.product)}</span></td><td>{number(row.units)}</td><td className="dash-prod-rev">{money(row.revenue, currency)}</td></tr>)}</tbody></table> : <p className="muted">Top products appear once orders are imported.</p>}
+          {busy(topProducts) ? <Loading text="Loading top products…" /> : currencyMissing ? <CurrencyMissing /> : productRows.length ? <table className="dash-prod-table"><thead><tr><th>Product name</th><th>Units</th><th>Revenue</th></tr></thead><tbody>{productRows.map(row => <tr key={String(row.product_id)}><td><span className="dash-prod-rank">{String(row.rank)}</span><span className="dash-prod-name" title={String(row.product)}>{String(row.product)}</span></td><td>{number(row.units)}</td><td className="dash-prod-rev">{money(row.revenue, currency)}</td></tr>)}</tbody></table> : <p className="muted">Top products appear once orders are imported.</p>}
         </section>
       </div>
 
@@ -209,8 +220,8 @@ export function Dashboard() {
         {busy(audiences) ? <Loading text="Loading segments…" /> : churn?.member_count == null && clv?.member_count == null ? <p className="muted">Prepare audiences to see segments.</p> : <div className="dash-split">
           <Rings label="Segment share of customers" center={number(segTotal)} rings={[{ value: segTotal ? (churn?.member_count || 0) / segTotal : 0, color: '#22c55e' }, { value: segTotal ? (clv?.member_count || 0) / segTotal : 0, color: '#b51fe0' }]} />
           <ul className="dash-stats-list">
-            <li><span>At risk of churning</span><b className="c-green">{number(churn?.member_count || 0)}</b><small>{pct(churn?.member_count || 0, segTotal)}% of customers</small></li>
-            <li><span>Likely high-value</span><b className="c-purple">{number(clv?.member_count || 0)}</b><small>{pct(clv?.member_count || 0, segTotal)}% of customers</small></li>
+            <li><span>At risk of churning</span><b className="c-green">{number(churn?.member_count || 0)}</b><small>{`${pct(churn?.member_count || 0, segTotal)}%`} of customers</small></li>
+            <li><span>Likely high-value</span><b className="c-purple">{number(clv?.member_count || 0)}</b><small>{`${pct(clv?.member_count || 0, segTotal)}%`} of customers</small></li>
           </ul>
         </div>}
       </section>
@@ -244,15 +255,15 @@ const TILE_GRADIENTS: Record<string, [string, string]> = { total_revenue: ['#ec4
 
 function TileChart({ values, color, gradient, upto }: { values: number[]; color: string; gradient?: [string, string]; upto?: number }) {
   const id = useId().replaceAll(':', '');
-  if (values.length < 2) return null;
   const w = 300, h = 70, pad = 6; const max = Math.max(...values), min = Math.min(...values); const span = max - min || 1;
   const size = upto === undefined ? values.length : Math.min(values.length, 6);
   const from = upto === undefined ? 0 : Math.max(0, Math.min(upto - size + 1, values.length - size));
   const shown = values.slice(from, from + size);
-  const pts = shown.map((v, i) => [pad + (i * (w - pad * 2)) / (shown.length - 1), h - 6 - ((v - min) / span) * (h - 18)] as [number, number]);
+  const pts = useMorph(values.length < 2 ? [] : shown.map((v, i) => [pad + (i * (w - pad * 2)) / (shown.length - 1), h - 6 - ((v - min) / span) * (h - 18)] as [number, number]));
+  if (values.length < 2) return null;
   const line = smoothPath(pts); const end = gradient ? gradient[1] : color;
   const dot = upto === undefined ? null : pts[upto - from];
-  return <div className="kpi-tile-chartbox"><svg className="kpi-tile-chart" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id={id} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={end} stopOpacity=".26" /><stop offset="100%" stopColor={end} stopOpacity="0" /></linearGradient>{gradient && <linearGradient id={`${id}s`} x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stopColor={gradient[0]} /><stop offset="100%" stopColor={gradient[1]} /></linearGradient>}</defs><path className="kpi-tile-morph" d={`${line} L${pts[pts.length - 1][0]},${h} L${pts[0][0]},${h} Z`} fill={`url(#${id})`} /><path className="kpi-tile-morph" d={line} fill="none" stroke={gradient ? `url(#${id}s)` : color} strokeWidth={gradient ? 2.4 : 1.8} vectorEffect="non-scaling-stroke" strokeLinecap="round" strokeLinejoin="round" /></svg>{dot && <i className="kpi-tile-dot" style={{ left: `${(dot[0] / w) * 100}%`, top: `${(dot[1] / h) * 100}%`, borderColor: end }} />}</div>;
+  return <div className="kpi-tile-chartbox"><svg className="kpi-tile-chart" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id={id} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={end} stopOpacity=".26" /><stop offset="100%" stopColor={end} stopOpacity="0" /></linearGradient>{gradient && <linearGradient id={`${id}s`} x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stopColor={gradient[0]} /><stop offset="100%" stopColor={gradient[1]} /></linearGradient>}</defs><path className="anim-grow-y" d={`${line} L${pts[pts.length - 1][0]},${h} L${pts[0][0]},${h} Z`} fill={`url(#${id})`} /><path className="anim-draw" pathLength={1} d={line} fill="none" stroke={gradient ? `url(#${id}s)` : color} strokeWidth={gradient ? 2.4 : 1.8} vectorEffect="non-scaling-stroke" strokeLinecap="round" strokeLinejoin="round" /></svg>{dot && <i className="kpi-tile-dot" style={{ left: `${(dot[0] / w) * 100}%`, top: `${(dot[1] / h) * 100}%`, borderColor: end }} />}</div>;
 }
 
 function TileBars({ entries, color, unit, currency }: { entries: [string, unknown][]; color: string; unit: string; currency?: string | null }) {
@@ -261,12 +272,12 @@ function TileBars({ entries, color, unit, currency }: { entries: [string, unknow
   const nums = core.length >= 2 ? core : all;
   if (nums.length < 2) return null;
   const top = Math.max(...nums.map(([, v]) => Math.abs(v)), 1);
-  return <div className="kpi-tile-bars" aria-hidden="true">{nums.slice(0, 5).map(([key, v]) => <div key={key} className="kpi-tile-barcol"><div className="kpi-tile-bartrack"><i style={{ height: `${Math.max(6, (Math.abs(v) / top) * 100)}%`, background: color }} /></div><small title={`${label(key)}: ${cellText(v, key, unit, currency)}`}>{label(key)}</small></div>)}</div>;
+  return <div className="kpi-tile-bars" aria-hidden="true">{nums.slice(0, 5).map(([key, v]) => <div key={key} className="kpi-tile-barcol"><div className="kpi-tile-bartrack"><i className="anim-grow-y" style={{ height: `${Math.max(6, (Math.abs(v) / top) * 100)}%`, background: color }} /></div><small title={`${label(key)}: ${cellText(v, key, unit, currency)}`}>{label(key)}</small></div>)}</div>;
 }
 
 function TileProgress({ value, color }: { value: number; color: string }) {
   const pct = Math.max(0, Math.min(100, value));
-  return <div className="kpi-tile-progress" aria-hidden="true"><div><i style={{ width: `${pct}%`, background: color }} /></div><span><small>0%</small><small>100%</small></span></div>;
+  return <div className="kpi-tile-progress" aria-hidden="true"><div><i className="anim-grow-x" style={{ width: `${pct}%`, background: color }} /></div><span><small>0%</small><small>100%</small></span></div>;
 }
 
 function KpiTile({ card, color, onEmpty }: { card: Card; color: string; onEmpty?: (key: string) => void }) {
@@ -301,7 +312,7 @@ function KpiTile({ card, color, onEmpty }: { card: Card; color: string; onEmpty?
     const nameOf = (row: Row) => labelKey === 'email' ? (row.email ? String(row.email).split('@')[0] : display(row.customer)) : display(row[labelKey]);
     const valueKey = ['revenue', 'value', 'total'].find(key => keys.includes(key)) || [...keys].reverse().find(key => typeof rows[0][key] === 'number' && key !== 'rank') || keys[keys.length - 1];
     const top = Math.max(...rows.map(row => Math.abs(Number(row[valueKey]) || 0)), 1);
-    body = <ul className="kpi-tile-rows">{rows.map((row, i) => <li key={i}><span title={nameOf(row)}>{nameOf(row)}</span><b>{cellText(row[valueKey], valueKey, metric.data!.unit, currency)}</b><i style={{ width: `${(Math.abs(Number(row[valueKey]) || 0) / top) * 100}%`, background: color }} /></li>)}{value.length > 5 && <li className="kpi-tile-more">+{value.length - 5} more</li>}</ul>;
+    body = <ul className="kpi-tile-rows">{rows.map((row, i) => <li key={i}><span title={nameOf(row)}>{nameOf(row)}</span><b>{cellText(row[valueKey], valueKey, metric.data!.unit, currency)}</b><i className="anim-grow-x" style={{ width: `${(Math.abs(Number(row[valueKey]) || 0) / top) * 100}%`, background: color }} /></li>)}{value.length > 5 && <li className="kpi-tile-more">+{value.length - 5} more</li>}</ul>;
   } else if (Array.isArray(value)) {
     const keys = Object.keys(value[0] || {}); const key = keys.find(k => typeof value[0][k] === 'number') || keys[1];
     const monthly = 'month' in (value[0] || {});

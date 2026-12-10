@@ -39,3 +39,40 @@ it('skips the confetti screen in reduced-motion mode', () => {
   expect(screen.getByLabelText('Preprocessing results')).toBeInTheDocument();
   vi.unstubAllGlobals();
 });
+
+const validatedBatch = { ...base, status: 'validated', report: { summary: {}, files: {} } };
+const withAction = (batch: any, action: 'preprocess' | 'save' | null, events: any[] = []) =>
+  <MemoryRouter><PreprocessingRun batch={batch} events={events} busy={action !== null} action={action} onRun={() => {}} onSave={() => {}} editHref="/x" /></MemoryRouter>;
+
+it('shows its own saving screen, not the preprocessing loader, while saving', () => {
+  render(withAction(validatedBatch, 'save', [
+    { id: 1, stage: 'preprocessing', code: 'x', level: 'info', message: 'Checked the selected columns for issues.', occurred_at: '', metadata: {} },
+    { id: 2, stage: 'saving', code: 'saving.started', level: 'info', message: 'Validating and saving approved data.', occurred_at: '', metadata: {} }]));
+  expect(screen.getByRole('status', { name: 'Saving in progress' })).toBeInTheDocument();
+  expect(screen.queryByRole('status', { name: 'Preprocessing in progress' })).not.toBeInTheDocument();
+  expect(screen.getByText('Validating and saving approved data.')).toBeInTheDocument();
+  expect(screen.queryByText('Checked the selected columns for issues.')).not.toBeInTheDocument();
+});
+
+it('shows the saving screen for a queued save job after the request returns', () => {
+  render(withAction({ ...validatedBatch, activity: { ...base.activity, job: { id: 'j', kind: 'process', stage: 'saving', status: 'queued' } } }, null));
+  expect(screen.getByRole('status', { name: 'Saving in progress' })).toBeInTheDocument();
+});
+
+it('never replays the preprocessing celebration after saving', () => {
+  const { rerender } = render(withAction(validatedBatch, 'save'));
+  rerender(withAction(validatedBatch, null));
+  expect(screen.queryByLabelText('Preprocessing complete')).not.toBeInTheDocument();
+  rerender(withAction({ ...validatedBatch, status: 'completed' }, null));
+  expect(screen.queryByLabelText('Preprocessing complete')).not.toBeInTheDocument();
+  expect(screen.getByLabelText('Preprocessing results')).toBeInTheDocument();
+});
+
+it('shows only the current run log lines while preprocessing', () => {
+  render(withAction({ ...base, activity: { ...base.activity, operation_id: 'now' } }, 'preprocess', [
+    { id: 1, operation_id: 'old', stage: 'preprocessing', code: 'x', level: 'info', message: 'Old run line.', occurred_at: '', metadata: {} },
+    { id: 2, operation_id: 'now', stage: 'preprocessing', code: 'x', level: 'info', message: 'Current run line.', occurred_at: '', metadata: {} }]));
+  expect(screen.getByRole('status', { name: 'Preprocessing in progress' })).toBeInTheDocument();
+  expect(screen.getByText('Current run line.')).toBeInTheDocument();
+  expect(screen.queryByText('Old run line.')).not.toBeInTheDocument();
+});

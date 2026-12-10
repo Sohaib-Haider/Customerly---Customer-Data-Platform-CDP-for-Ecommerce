@@ -4,7 +4,9 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, Check, CircleCheck, Clock3, CloudUpload, Download, FileSpreadsheet, Folder, Search, LoaderCircle, Play, Plus, RefreshCw, RotateCcw, ShieldCheck, Square, Trash2, X } from 'lucide-react';
 import { useConnection } from '../connection';
 import { useResource } from '../hooks';
-import { ApiError } from '../api';
+import { recallBatchPage, rememberBatchPage } from '../pageCache';
+import { ApiError, NetworkError } from '../api';
+import { BACK_ONLINE_EVENT } from '../offline';
 import { date, display, label, number } from '../format';
 import { Badge, ConnectionRequired, Empty, ErrorNotice, Loading, Modal, Notice, PageHeader, Pagination, Status, SuccessDialog } from '../components/ui';
 import { DataIllustration } from '../components/illustrations';
@@ -14,7 +16,30 @@ import type { Activity, Batch, BatchStatus, Page, Row, Source } from '../types';
 
 export function Uploads() {
   const sources = useResource<{ sources: Source[] }>('/api/ingestion/sources/');
-  return <><PageHeader eyebrow="YOUR DATA FOUNDATION" title="Sources" description="Choose a source to view its uploaded CSVs, mapping history and preprocessing results."><Link className="button primary" to="/uploads/new"><Plus size={17} />Add source / upload</Link></PageHeader><ConnectionRequired><ErrorNotice error={sources.error} retry={sources.refresh} />{sources.loading && !sources.data ? <Loading text="Loading sources…" /> : sources.data?.sources.length ? <div className="source-cards">{sources.data.sources.map(source => <Link className="panel source-card" key={source.id} to={`/sources/${source.id}/files`}><span className="file-icon"><FileSpreadsheet size={22} /></span><div><h2>{source.name}</h2><p>{source.namespace} · {source.currency || 'Currency not declared'}</p></div><ArrowRight size={18} /></Link>)}</div> : <Empty title="Connect your first source" action={<Link className="button primary" to="/uploads/new">Add source</Link>}>Each source keeps its related CSV uploads together.</Empty>}</ConnectionRequired></>;
+  const [currencyFor, setCurrencyFor] = useState<Source | null>(null);
+  return <><PageHeader eyebrow="YOUR DATA FOUNDATION" title="Sources" description="Choose a source to view its uploaded CSVs, mapping history and preprocessing results."><Link className="button primary" to="/uploads/new"><Plus size={17} />Add source / upload</Link></PageHeader><ConnectionRequired><ErrorNotice error={sources.error} retry={sources.refresh} />{sources.loading && !sources.data ? <Loading text="Loading sources…" /> : sources.data?.sources.length ? <div className="source-cards">{sources.data.sources.map(source => <div className="source-card-wrap" key={source.id}><Link className="panel source-card" to={`/sources/${source.id}/files`}><span className="file-icon"><FileSpreadsheet size={22} /></span><div><h2>{source.name}</h2><p>{source.namespace} · {source.currency || 'Currency not declared'}</p></div><ArrowRight size={18} /></Link>{!source.currency && <button type="button" className="button" onClick={() => setCurrencyFor(source)}>Set currency</button>}</div>)}</div> : <Empty title="Connect your first source" action={<Link className="button primary" to="/uploads/new">Add source</Link>}>Each source keeps its related CSV uploads together.</Empty>}</ConnectionRequired>{currencyFor && <SetCurrencyDialog source={currencyFor} onClose={() => setCurrencyFor(null)} onSaved={() => { setCurrencyFor(null); sources.refresh(); }} />}</>;
+}
+
+// Older sources were allowed without a currency; revenue KPIs and CLV need it. It can be set once.
+export function SetCurrencyDialog({ source, onClose, onSaved }: { source: Source; onClose: () => void; onSaved: () => void }) {
+  const { api } = useConnection();
+  const [code, setCode] = useState(''); const [confirming, setConfirming] = useState(false); const [saving, setSaving] = useState(false); const [error, setError] = useState('');
+  async function save() {
+    setSaving(true); setError('');
+    try { await api.patch(`/api/ingestion/sources/${source.id}/`, { currency: code }); onSaved(); }
+    catch (failure) { setError((failure as Error).message); setConfirming(false); }
+    finally { setSaving(false); }
+  }
+  return <Modal title={`Set the currency of ${source.name}`} onClose={onClose}>
+    {confirming ? <><p>This can't be changed later. Confirm: <b>{code}</b>?</p>
+      <div className="button-row"><button type="button" className="button" disabled={saving} onClick={() => setConfirming(false)}>Back</button><button type="button" className="button primary" disabled={saving} onClick={() => void save()}>{saving ? 'Saving…' : `Yes, use ${code}`}</button></div></>
+    : <form onSubmit={event => { event.preventDefault(); setConfirming(true); }}>
+      <p>Revenue KPIs and CLV predictions need the currency your CSV amounts are in. No conversion is applied to your saved data.</p>
+      <label className="field">Source currency<input autoFocus required value={code} onChange={event => setCode(event.target.value.toUpperCase())} placeholder="GBP, USD, PKR…" maxLength={3} pattern="[A-Z]{3}" /></label>
+      <ErrorNotice error={error} />
+      <div className="button-row"><button type="button" className="button" onClick={onClose}>Cancel</button><button className="button primary">Continue</button></div>
+    </form>}
+  </Modal>;
 }
 
 export function NewUpload() {
@@ -56,7 +81,7 @@ export function NewUpload() {
   };
   async function createSource(event: React.FormEvent) {
     event.preventDefault(); setBusy(true); setError('');
-    try { const result = await api.post<Source>('/api/ingestion/sources/', { namespace, name: sourceName, currency: currency || null, analytics_profile: profile }); setSourceId(result.id); setCreating(false); sources.refresh(); }
+    try { const result = await api.post<Source>('/api/ingestion/sources/', { namespace, name: sourceName, currency, analytics_profile: profile }); setSourceId(result.id); setCreating(false); sources.refresh(); }
     catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
   async function upload() {
@@ -73,7 +98,7 @@ export function NewUpload() {
     }
     catch (e) { setUploadState('failed'); setError((e as Error).message); } finally { setBusy(false); }
   }
-  return <><Link className="back-link" to="/uploads"><ArrowLeft size={15} />All uploads</Link><PageHeader eyebrow="START SOMETHING INSIGHTFUL" title="Connect your store’s data" description="A few files today. A better understanding of your customers tomorrow." /><ConnectionRequired><div className="upload-grid upload-layout"><div><section className="panel"><div className="numbered-heading"><span>01</span><div><h2>Choose your data source</h2><p>Files from the same source can share customer, product and order keys.</p></div></div><ErrorNotice error={sources.error} retry={sources.refresh} /><div className="source-picker"><label className="field">Source<select disabled={busy} value={sourceId} onChange={event => { setSourceId(event.target.value); requestKey.current = crypto.randomUUID(); }}><option value="">Select a source</option>{sources.data?.sources.map(item => <option key={item.id} value={item.id}>{item.name} · {item.currency || 'currency not declared'}</option>)}</select></label><button className="button" disabled={busy} onClick={() => setCreating(!creating)}><Plus size={16} />New source</button></div>{creating && <form className="source-form" onSubmit={createSource}><div className="form-grid"><label className="field">Source name<input required value={sourceName} onChange={e => setSourceName(e.target.value)} placeholder="My store exports" /></label><label className="field">Namespace<input required pattern="[a-z][a-z0-9_]{0,39}" value={namespace} onChange={e => setNamespace(e.target.value)} placeholder="myshop" /><small>A stable lowercase identifier, e.g. myshop. Demo names are reserved.</small></label><label className="field">Data profile<select value={profile} onChange={e => setProfile(e.target.value)}>{['generic', 'retail', 'transactions', 'churn', 'events', 'messages', 'coupons'].map(value => <option key={value} value={value}>{label(value)}</option>)}</select></label><label className="field">Source currency<input value={currency} onChange={e => setCurrency(e.target.value.toUpperCase())} placeholder="GBP, USD, EUR…" maxLength={3} pattern="[A-Z]{3}" required={['retail', 'transactions'].includes(profile)} /><small>Declare the source’s actual currency. No conversion is performed.</small></label></div><button className="button primary" disabled={busy}>Save source</button></form>}<ErrorNotice error={error} />{draft && <Notice>A previous upload attempt is recorded for this source. <button type="button" className="text-button" disabled={busy} onClick={() => void resumeUpload()}>Resume previous upload</button></Notice>}{!sourceId && !creating && <p className="small muted">Select an existing source or save a new source to add CSV files.</p>}</section>{sourceId && !creating && <section className="panel"><div className="numbered-heading"><span>02</span><div><h2>Add your CSV files</h2><p>Upload related files together. Their column names can be different.</p></div></div><input ref={input} className="sr-only" type="file" accept=".csv,text/csv" multiple aria-label="Choose CSV files" onChange={event => { addFiles(Array.from(event.target.files || [])); event.target.value = ''; }} /><button className={`dropzone source-dropzone ${dragging ? 'dragging' : ''}`} onClick={() => input.current?.click()} onDragOver={event => { event.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={event => { event.preventDefault(); setDragging(false); addFiles(Array.from(event.dataTransfer.files)); }} disabled={busy}><span className="upload-cloud"><FileSpreadsheet size={30} /></span><strong>Choose CSV files or drag &amp; drop them here</strong><span className="browse-file-button">Browse files</span><small>UTF-8 CSV · {mib(limits.max_file_bytes)} MiB per file · up to {limits.max_files} files · {mib(limits.max_batch_bytes)} MiB total · {number(limits.max_rows_per_file)} rows per file</small></button>{files.length > 0 && <div className="upload-file-queue">{files.map((file, index) => { const progress = transfer[index]; const active = uploadState === 'uploading'; const done = progress?.percent === 100; return <div className={`upload-file-row ${uploadState === 'failed' ? 'failed' : ''}`} key={`${file.name}-${index}`}><div className="upload-file-row-top"><span className="csv-file-icon"><FileSpreadsheet size={23} /><small>CSV</small></span><div className="upload-file-info"><b title={file.name}>{file.name}</b><small>{number(file.size / 1024, 1)} KiB <span>·</span> {active ? <><LoaderCircle size={11} className="spin" />{done ? 'Sent · confirming upload…' : progress?.loaded ? 'Uploading…' : 'Waiting to upload…'}</> : uploadState === 'failed' ? 'Upload failed · retry available' : 'Ready to upload'}</small></div><button className="icon-button" aria-label={`Remove ${file.name}`} disabled={busy} onClick={() => { setFiles(files.filter((_, i) => i !== index)); setTransfer([]); setUploadState('ready'); requestKey.current = crypto.randomUUID(); }}>×</button></div>{(active || uploadState === 'failed') && <div className="upload-file-progress"><div className="upload-transfer-track" role="progressbar" aria-label={`Upload progress for ${file.name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress?.percent || 0}><span style={{ width: `${progress?.percent || 0}%` }} /></div><small>{progress?.percent || 0}%</small></div>}</div>; })}</div>}<div className="upload-submit"><span><ShieldCheck size={15} />Private, store-scoped uploads</span><button className="button primary" onClick={upload} disabled={busy || !files.length || !sourceId}>{busy ? <LoaderCircle className="spin" size={17} /> : <CloudUpload size={17} />}{busy ? 'Uploading your files…' : uploadState === 'failed' ? 'Retry upload' : 'Upload files'}<ArrowRight size={16} /></button></div></section>}</div><aside className="upload-guidance"><DataIllustration /><h3>A guided path to better data.</h3><ol><li><b>Detect & map</b><span>We identify what each column means.</span></li><li><b>You’re in control</b><span>Approve fields and confirm relationships.</span></li><li><b>Clean & validate</b><span>Protect identifiers and actual business amounts.</span></li><li><b>Save & discover</b><span>Explore customers, metrics and audiences.</span></li></ol><p><ShieldCheck size={16} />Nothing is saved as business data before your approval and successful validation.</p></aside></div></ConnectionRequired></>;
+  return <><Link className="back-link" to="/uploads"><ArrowLeft size={15} />All uploads</Link><PageHeader eyebrow="START SOMETHING INSIGHTFUL" title="Connect your store’s data" description="A few files today. A better understanding of your customers tomorrow." /><ConnectionRequired><div className="upload-grid upload-layout"><div><section className="panel"><div className="numbered-heading"><span>01</span><div><h2>Choose your data source</h2><p>Files from the same source can share customer, product and order keys.</p></div></div><ErrorNotice error={sources.error} retry={sources.refresh} /><div className="source-picker"><label className="field">Source<select disabled={busy} value={sourceId} onChange={event => { setSourceId(event.target.value); requestKey.current = crypto.randomUUID(); }}><option value="">Select a source</option>{sources.data?.sources.map(item => <option key={item.id} value={item.id}>{item.name} · {item.currency || 'currency not declared'}</option>)}</select></label><button className="button" disabled={busy} onClick={() => setCreating(!creating)}><Plus size={16} />New source</button></div>{creating && <form className="source-form" onSubmit={createSource}><div className="form-grid"><label className="field">Source name<input required value={sourceName} onChange={e => setSourceName(e.target.value)} placeholder="My store exports" /></label><label className="field">Namespace<input required pattern="[a-z][a-z0-9_]{0,39}" value={namespace} onChange={e => setNamespace(e.target.value)} placeholder="myshop" /><small>A stable lowercase identifier, e.g. myshop. Demo names are reserved.</small></label><label className="field">Data profile<select value={profile} onChange={e => setProfile(e.target.value)}>{['generic', 'retail', 'transactions', 'churn', 'events', 'messages', 'coupons'].map(value => <option key={value} value={value}>{label(value)}</option>)}</select></label><label className="field">Source currency<input value={currency} onChange={e => setCurrency(e.target.value.toUpperCase())} placeholder="GBP, USD, PKR…" maxLength={3} pattern="[A-Z]{3}" required /><small>Required: revenue, KPIs and CLV need it. It can’t be changed later. No conversion is applied to your data.</small></label></div><button className="button primary" disabled={busy}>Save source</button></form>}<ErrorNotice error={error} />{draft && <Notice>A previous upload attempt is recorded for this source. <button type="button" className="text-button" disabled={busy} onClick={() => void resumeUpload()}>Resume previous upload</button></Notice>}{!sourceId && !creating && <p className="small muted">Select an existing source or save a new source to add CSV files.</p>}</section>{sourceId && !creating && <section className="panel"><div className="numbered-heading"><span>02</span><div><h2>Add your CSV files</h2><p>Upload related files together. Their column names can be different.</p></div></div><input ref={input} className="sr-only" type="file" accept=".csv,text/csv" multiple aria-label="Choose CSV files" onChange={event => { addFiles(Array.from(event.target.files || [])); event.target.value = ''; }} /><button className={`dropzone source-dropzone ${dragging ? 'dragging' : ''}`} onClick={() => input.current?.click()} onDragOver={event => { event.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={event => { event.preventDefault(); setDragging(false); addFiles(Array.from(event.dataTransfer.files)); }} disabled={busy}><span className="upload-cloud"><FileSpreadsheet size={30} /></span><strong>Choose CSV files or drag &amp; drop them here</strong><span className="browse-file-button">Browse files</span><small>UTF-8 CSV · {mib(limits.max_file_bytes)} MiB per file · up to {limits.max_files} files · {mib(limits.max_batch_bytes)} MiB total · {number(limits.max_rows_per_file)} rows per file</small></button>{files.length > 0 && <div className="upload-file-queue">{files.map((file, index) => { const progress = transfer[index]; const active = uploadState === 'uploading'; const done = progress?.percent === 100; return <div className={`upload-file-row ${uploadState === 'failed' ? 'failed' : ''}`} key={`${file.name}-${index}`}><div className="upload-file-row-top"><span className="csv-file-icon"><FileSpreadsheet size={23} /><small>CSV</small></span><div className="upload-file-info"><b title={file.name}>{file.name}</b><small>{number(file.size / 1024, 1)} KiB <span>·</span> {active ? <><LoaderCircle size={11} className="spin" />{done ? 'Sent · confirming upload…' : progress?.loaded ? 'Uploading…' : 'Waiting to upload…'}</> : uploadState === 'failed' ? 'Upload failed · retry available' : 'Ready to upload'}</small></div><button className="icon-button" aria-label={`Remove ${file.name}`} disabled={busy} onClick={() => { setFiles(files.filter((_, i) => i !== index)); setTransfer([]); setUploadState('ready'); requestKey.current = crypto.randomUUID(); }}>×</button></div>{(active || uploadState === 'failed') && <div className="upload-file-progress"><div className="upload-transfer-track" role="progressbar" aria-label={`Upload progress for ${file.name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress?.percent || 0}><span style={{ width: `${progress?.percent || 0}%` }} /></div><small>{progress?.percent || 0}%</small></div>}</div>; })}</div>}<div className="upload-submit"><span><ShieldCheck size={15} />Private, store-scoped uploads</span><button className="button primary" onClick={upload} disabled={busy || !files.length || !sourceId}>{busy ? <LoaderCircle className="spin" size={17} /> : <CloudUpload size={17} />}{busy ? 'Uploading your files…' : uploadState === 'failed' ? 'Retry upload' : 'Upload files'}<ArrowRight size={16} /></button></div></section>}</div><aside className="upload-guidance"><DataIllustration /><h3>A guided path to better data.</h3><ol><li><b>Detect & map</b><span>We identify what each column means.</span></li><li><b>You’re in control</b><span>Approve fields and confirm relationships.</span></li><li><b>Clean & validate</b><span>Protect identifiers and actual business amounts.</span></li><li><b>Save & discover</b><span>Explore customers, metrics and audiences.</span></li></ol><p><ShieldCheck size={16} />Nothing is saved as business data before your approval and successful validation.</p></aside></div></ConnectionRequired></>;
 }
 
 export function UploadedFileCards({ batch, onDownload }: { batch: Batch; onDownload: (id: string, name: string) => void }) {
@@ -133,12 +158,22 @@ export function MappingToggle({ batch, busy, onToggle }: { batch: Batch; busy: b
   </button>;
 }
 
+type CachedBatchPage = { batch: Batch; events: Activity[]; cursor: number };
+const OFFLINE_BATCH = "You're offline and this upload hasn't been loaded yet. It will load when the connection is back.";
+/** Offline with a batch already shown: say nothing here (the app shows one offline banner). */
+function loadError(error: unknown, hasBatch: boolean) {
+  if (error instanceof NetworkError) return hasBatch ? '' : OFFLINE_BATCH;
+  return (error as Error).message;
+}
+
 export function BatchPage({ view = 'overview', batchId }: { view?: 'overview' | 'files' | 'mapping' | 'preprocessing'; batchId?: string } = {}) {
   const { id: routeId } = useParams(); const id = batchId || routeId; const navigate = useNavigate(); const [batchQuery] = useSearchParams(); const { api, connected } = useConnection();
   const [resetOpen, setResetOpen] = useState(false); const [resetEpoch, setResetEpoch] = useState(0); const [reviewEpoch, setReviewEpoch] = useState(0); const [mappingRequest, setMappingRequest] = useState(false); const [retryRequest, setRetryRequest] = useState(false); const resetting = useRef(false);
-  const [batch, setBatch] = useState<Batch | null>(null); const [events, setEvents] = useState<Activity[]>([]); const [error, setError] = useState(''); const [busy, setBusy] = useState(false); const [success, setSuccess] = useState(false); const [showJobs, setShowJobs] = useState(false); const [jobOffset, setJobOffset] = useState(0); const [activityOpen, setActivityOpen] = useState(false); const [toast, setToast] = useState('');
+  // Reopening a recently loaded batch shows it at once; refresh() then replaces it with fresh data.
+  const cachedPage = recallBatchPage<CachedBatchPage>(id);
+  const [batch, setBatch] = useState<Batch | null>(cachedPage?.batch ?? null); const [events, setEvents] = useState<Activity[]>(cachedPage?.events ?? []); const [error, setError] = useState(''); const [busy, setBusy] = useState(false); const [action, setAction] = useState<'preprocess' | 'save' | null>(null); const [success, setSuccess] = useState(false); const [showJobs, setShowJobs] = useState(false); const [jobOffset, setJobOffset] = useState(0); const [activityOpen, setActivityOpen] = useState(false); const [toast, setToast] = useState('');
   const sources = useResource<{ sources: Source[] }>('/api/ingestion/sources/', 0, { shared: true });
-  const cursor = useRef(0); const latest = useRef<Batch | null>(null); const fetching = useRef(false); const mounted = useRef(true); const generation = useRef(0);
+  const cursor = useRef(cachedPage?.cursor ?? 0); const latest = useRef<Batch | null>(cachedPage?.batch ?? null); const fetching = useRef(false); const mounted = useRef(true); const generation = useRef(0);
   const source = sources.data?.sources.find(item => item.id === batch?.source_id);
   const base = `/api/ingestion/batches/${id}/`;
   async function refresh() {
@@ -151,10 +186,15 @@ export function BatchPage({ view = 'overview', batchId }: { view?: 'overview' | 
         resetting.current = false; setResetEpoch(value => value + 1);
       }
       if (feed.results.length) { cursor.current = feed.next_after; setEvents(old => [...old, ...feed.results].filter((event, index, all) => all.findIndex(other => other.id === event.id) === index)); }
-    } catch (e) { if (mounted.current && currentGeneration === generation.current) setError((e as Error).message); }
+    } catch (e) { if (mounted.current && currentGeneration === generation.current) setError(loadError(e, !!latest.current)); }
     finally { if (currentGeneration === generation.current) fetching.current = false; }
   }
-  useEffect(() => { mounted.current = true; generation.current += 1; fetching.current = false; setShowJobs(false); setJobOffset(0); setError(''); setBatch(null); setEvents([]); setActivityOpen(false); cursor.current = 0; latest.current = null; if (connected) void refresh(); return () => { mounted.current = false; generation.current += 1; }; }, [id, api, connected]);
+  useEffect(() => { mounted.current = true; generation.current += 1; fetching.current = false; setShowJobs(false); setJobOffset(0); setError(''); const restored = recallBatchPage<CachedBatchPage>(id); setBatch(restored?.batch ?? null); setEvents(restored?.events ?? []); setActivityOpen(false); cursor.current = restored?.cursor ?? 0; latest.current = restored?.batch ?? null; if (connected) void refresh(); return () => { mounted.current = false; generation.current += 1; }; }, [id, api, connected]);
+  useEffect(() => { if (id && batch && batch.id === id) rememberBatchPage<CachedBatchPage>(id, { batch, events, cursor: cursor.current }); }, [id, batch, events]);
+  useEffect(() => {
+    const back = () => { setError(current => current === OFFLINE_BATCH ? '' : current); void poll(); };
+    window.addEventListener(BACK_ONLINE_EVENT, back); return () => window.removeEventListener(BACK_ONLINE_EVENT, back);
+  });
   useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(''), 6000); return () => clearTimeout(timer); }, [toast]);
   /** Cheap check: fetch the small status payload; reload the full batch only when something changed. */
   async function poll() {
@@ -172,7 +212,7 @@ export function BatchPage({ view = 'overview', batchId }: { view?: 'overview' | 
         const merged = { ...previous, activity: status.activity, segmentation: status.segmentation, updated_at: status.updated_at };
         latest.current = merged; setBatch(merged);
       }
-    } catch (e) { if (mounted.current && currentGeneration === generation.current) setError((e as Error).message); }
+    } catch (e) { if (mounted.current && currentGeneration === generation.current) setError(loadError(e, !!latest.current)); }
     finally { if (currentGeneration === generation.current) fetching.current = false; }
   }
   const lastCheck = useRef(0);
@@ -266,7 +306,7 @@ export function BatchPage({ view = 'overview', batchId }: { view?: 'overview' | 
   }
   function discardReview() { setReviewEpoch(value => value + 1); setPreviewStale(false); setError(''); }
   async function runPreprocessing() {
-    if (!batch) return; setBusy(true); setError('');
+    if (!batch) return; setBusy(true); setAction('preprocess'); setError('');
     try {
       const checked = await api.post<Batch>(base + 'validate/', { revision: batch.revision });
       latest.current = checked; setBatch(checked);
@@ -274,24 +314,27 @@ export function BatchPage({ view = 'overview', batchId }: { view?: 'overview' | 
     } catch (failure) {
       if (failure instanceof ApiError && failure.status === 422 && failure.body?.id) { latest.current = failure.body; setBatch(failure.body); }
       handleFailure(failure);
-    } finally { setBusy(false); void refresh(); }
+    } finally { setBusy(false); setAction(null); void refresh(); }
   }
   // Guided flow: "Map columns" and "Continue to preprocessing" open the next
   // page with ?start=1, which starts that step once and then drops the flag.
+  // The page now stays mounted across stage tabs, so a later ?start=1 must be able to start again.
   const autoStarted = useRef(false);
+  const startRequested = batchQuery.get('start') === '1';
   useEffect(() => {
-    if (autoStarted.current || !batch || batchQuery.get('start') !== '1') return;
+    if (!startRequested) { autoStarted.current = false; return; }
+    if (autoStarted.current || !batch) return;
     const idle = !batch.activity?.operation_id && !['queued', 'running'].includes(batch.activity?.job?.status || '');
     if (view === 'mapping' && batch.status === 'uploaded' && idle) { autoStarted.current = true; void map(); }
     else if (view === 'preprocessing' && batch.status === 'reviewed' && idle) { autoStarted.current = true; void runPreprocessing(); }
     else return;
     const next = new URLSearchParams(batchQuery); next.delete('start'); navigate({ search: next.toString() }, { replace: true });
-  }, [batch?.id, batch?.status, view]);
+  }, [batch?.id, batch?.status, view, startRequested]);
   const awaitingSave = useRef(false);
   // Saving runs on the server: celebrate once the batch reports it is saved.
   useEffect(() => { if (awaitingSave.current && batch && SAVED.includes(batch.status)) { awaitingSave.current = false; setSuccess(true); } }, [batch?.status]);
   async function saveDatabase() {
-    if (!batch) return; setBusy(true); setError('');
+    if (!batch) return; setBusy(true); setAction('save'); setError('');
     try {
       const savedBatch = await api.post<Batch>(base + 'process/', { revision: batch.revision });
       latest.current = savedBatch; setBatch(savedBatch);
@@ -299,7 +342,7 @@ export function BatchPage({ view = 'overview', batchId }: { view?: 'overview' | 
     } catch (failure) {
       if (failure instanceof ApiError && failure.status === 422 && failure.body?.id) { latest.current = failure.body; setBatch(failure.body); }
       handleFailure(failure);
-    } finally { setBusy(false); void refresh(); }
+    } finally { setBusy(false); setAction(null); void refresh(); }
   }
   async function continuePreprocessing() {
     if (!batch) return;
@@ -340,7 +383,7 @@ export function BatchPage({ view = 'overview', batchId }: { view?: 'overview' | 
         {saved && <Notice>This import is saved. Mapping is read-only.</Notice>}
       </>; })()}
       {view === 'preprocessing' && <>
-        {<PreprocessingRun batch={batch} events={events} busy={busy} onRun={() => void runPreprocessing()} onSave={() => void saveDatabase()} savedPanel={saved ? <aside className="panel prep-rail"><h2>Saved to database</h2><ul className="prep-steps">{Object.entries(batch.report.counts || {}).map(([table, count]) => <li key={table} className="pass"><span className="prep-step-icon" aria-label="Saved"><Check size={14} /></span><div><b>{label(table)}</b><small>{number(count)} new records saved</small></div></li>)}<li className="pass"><span className="prep-step-icon" aria-label="Locked"><Check size={14} /></span><div><b>Mapping locked</b><small>This import is complete; predictions run only when you choose.</small></div></li></ul><div className="button-row prep-rail-actions"><Link className="button" to="/customers">View customers</Link><Link className="button primary" to="/audiences">Prepare audiences<ArrowRight size={16} /></Link></div></aside> : undefined} editHref={`/sources/${batch.source_id}/mapping?batch=${batch.id}`} />}
+        {<PreprocessingRun batch={batch} events={events} busy={busy} action={action} onRun={() => void runPreprocessing()} onSave={() => void saveDatabase()} savedPanel={saved ? <aside className="panel prep-rail"><h2>Saved to database</h2><ul className="prep-steps">{Object.entries(batch.report.counts || {}).map(([table, count]) => <li key={table} className="pass"><span className="prep-step-icon" aria-label="Saved"><Check size={14} /></span><div><b>{label(table)}</b><small>{number(count)} new records saved</small></div></li>)}<li className="pass"><span className="prep-step-icon" aria-label="Locked"><Check size={14} /></span><div><b>Mapping locked</b><small>This import is complete; predictions run only when you choose.</small></div></li></ul><div className="button-row prep-rail-actions"><Link className="button" to="/customers">View customers</Link><Link className="button primary" to="/audiences">Prepare audiences<ArrowRight size={16} /></Link></div></aside> : undefined} editHref={`/sources/${batch.source_id}/mapping?batch=${batch.id}`} />}
       </>}
     </div></div>{view !== 'files' && activityOpen && <ActivityDrawer events={events} active={activeStage} onClose={() => setActivityOpen(false)} />}</>}{resetOpen && <Modal title="Reset mapping and start again?" onClose={() => setResetOpen(false)}><p>This clears mapping suggestions, review choices and progress, then maps the existing uploaded CSVs again.</p><p>This also discards completed mappings.</p><div className="button-row"><button className="button" onClick={() => setResetOpen(false)}>Cancel</button><button className="button primary" onClick={() => { setResetOpen(false); void map(true); }}>Reset &amp; start mapping again</button></div></Modal>}{success && batch && <SuccessDialog pending={false} onClose={() => setSuccess(false)} />}</ConnectionRequired>;
   }

@@ -1,6 +1,10 @@
 # Backend development setup
 
-Run these PowerShell commands from the repository root using Python 3.13:
+Use exactly **Python 3.13.3** (also recorded in `.python-version`). The saved churn and CLV models
+refuse to run on any other Python, numpy, pandas, scikit-learn or joblib version and fail with
+`incompatible_environment`; the library versions are pinned in `backend/requirements/base.txt`.
+
+Run these PowerShell commands from the repository root:
 
 ```powershell
 .venv/Scripts/python.exe -m pip install -r backend/requirements/dev.txt

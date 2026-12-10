@@ -313,7 +313,15 @@ def duplicate_targets(mappings):
     return {target: names for target, names in by_target.items() if len(names) > 1}
 
 
-def validate_batch(principal, batch_id, revision):
+def validate_batch(principal, batch_id, revision, token=None):
+    """Preprocess in three steps so progress events are visible while it runs.
+
+    Only the short checks at the start and the outcome write at the end hold the
+    batch lock. Scanning and compiling in between only read data (saving
+    recompiles under its own lock), so they run outside a transaction and every
+    progress event commits immediately. The outcome is written only if no other
+    operation (such as a mapping reset) took over the batch meanwhile.
+    """
     with transaction.atomic():
         batch = batch_for(principal, batch_id, lock=True)
         check_revision(batch, revision)
@@ -323,22 +331,28 @@ def validate_batch(principal, batch_id, revision):
             raise Conflict('Mapping must finish before checking data issues.')
         if not batch.review:
             raise Conflict("Review the mappings and relationships first.")
-        from .inspection import scan_batch
-        started = time.monotonic()
-        try:
-            scan = scan_batch(batch)
-            emit(batch, 'preprocessing', 'preprocessing.scanned', 'Checked the selected columns for issues.', metadata=scan['totals'])
-            records, report = compile_batch(batch, progress=lambda file, report: file_progress(batch, file, report))
-        except ValidationError as exc:
-            batch.status = "validation_failed"
-            batch.report = {"errors": serializable(exc.detail), "scan": locals().get('scan')}
-            batch.save()
-            return batch, False
+        started_status = batch.status
+    from .inspection import scan_batch
+    started = time.monotonic()
+    scan, outcome = None, None
+    try:
+        scan = scan_batch(batch)
+        emit(batch, 'preprocessing', 'preprocessing.scanned', 'Checked the selected columns for issues.', metadata=scan['totals'])
+        records, report = compile_batch(batch, progress=lambda file, report: file_progress(batch, file, report))
+    except ValidationError as exc:
+        outcome = ("validation_failed", {"errors": serializable(exc.detail), "scan": scan})
+    else:
         report["scan"] = scan
         report["summary"]["seconds"] = round(time.monotonic() - started, 2)
-        batch.status, batch.report = "validated", report
+        outcome = ("validated", report)
+    with transaction.atomic():
+        batch = batch_for(principal, batch_id, lock=True)
+        if ((token is not None and batch.active_operation_id != token)
+                or batch.revision != revision or batch.status != started_status):
+            raise Conflict("This batch changed while preprocessing ran; its result was discarded. Run preprocessing again.")
+        batch.status, batch.report = outcome
         batch.save()
-        return batch, True
+        return batch, outcome[0] == "validated"
 
 
 def process_batch(principal, batch_id, revision):

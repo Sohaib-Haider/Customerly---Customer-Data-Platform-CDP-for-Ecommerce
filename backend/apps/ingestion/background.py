@@ -289,8 +289,8 @@ def execute(job):
     if job.kind == "retry_column":
         return retry_column(principal, job.batch_id, data["file_id"], data["column"])
     if job.kind == "validate":
-        with operation(principal, job.batch_id, data["revision"], "preprocessing"):
-            _, valid = services.validate_batch(principal, job.batch_id, data["revision"])
+        with operation(principal, job.batch_id, data["revision"], "preprocessing") as token:
+            _, valid = services.validate_batch(principal, job.batch_id, data["revision"], token=token)
         return {"valid": valid}
     if job.kind == "process":
         with operation(principal, job.batch_id, data["revision"], "saving"):

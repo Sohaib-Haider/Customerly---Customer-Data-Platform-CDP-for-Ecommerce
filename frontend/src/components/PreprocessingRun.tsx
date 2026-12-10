@@ -4,7 +4,7 @@ import { Check, CircleAlert, LoaderCircle, Minus, X } from 'lucide-react';
 import type { Activity, Batch, Row } from '../types';
 import { label, number } from '../format';
 
-type Phase = 'idle' | 'running' | 'done' | 'results' | 'failed';
+type Phase = 'idle' | 'running' | 'saving' | 'done' | 'results' | 'failed';
 type StepState = 'pass' | 'fail' | 'skip';
 
 const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -93,15 +93,23 @@ export function failedFileHref(batch: Batch, editHref: string) {
 
 const SAVED_STATUSES = ['saved', 'completed', 'segments_pending', 'segments_failed'];
 
-export function PreprocessingRun({ batch, events, busy, onRun, onSave, editHref, savedPanel }: {
-  batch: Batch; events: Activity[]; busy: boolean; onRun: () => void; onSave: () => void; editHref: string; savedPanel?: ReactNode;
+// Log lines of one stage, limited to the current operation when the server reports it.
+function stageLog(events: Activity[], stage: string, operationId?: string | null) {
+  return events.filter(event => event.stage === stage && (!operationId || event.operation_id === operationId)).slice(-8).map(event => event.message);
+}
+
+export function PreprocessingRun({ batch, events, busy, action = null, onRun, onSave, editHref, savedPanel }: {
+  batch: Batch; events: Activity[]; busy: boolean; action?: 'preprocess' | 'save' | null; onRun: () => void; onSave: () => void; editHref: string; savedPanel?: ReactNode;
 }) {
-  const running = busy || preprocessingRunning(batch);
-  const failed = !running && (batch.status === 'validation_failed' || (batch.activity?.job?.kind === 'validate' && batch.activity.job.status === 'failed'));
-  const validated = !running && (batch.status === 'validated' || SAVED_STATUSES.includes(batch.status));
-  const [phase, setPhase] = useState<Phase>(running ? 'running' : failed ? 'failed' : validated ? 'results' : 'idle');
+  // Saving has its own screen: it must never replay the preprocessing loader or its celebration.
+  const saving = action === 'save' || savingRunning(batch);
+  const running = !saving && (action === 'preprocess' || preprocessingRunning(batch));
+  const failed = !running && !saving && (batch.status === 'validation_failed' || (batch.activity?.job?.kind === 'validate' && batch.activity.job.status === 'failed'));
+  const validated = !running && !saving && (batch.status === 'validated' || SAVED_STATUSES.includes(batch.status));
+  const [phase, setPhase] = useState<Phase>(saving ? 'saving' : running ? 'running' : failed ? 'failed' : validated ? 'results' : 'idle');
   const wasRunning = useRef(running);
   useEffect(() => {
+    if (saving) { setPhase('saving'); wasRunning.current = false; return; }
     if (running) setPhase('running');
     else if (failed) setPhase('failed');
     else if (validated) {
@@ -113,11 +121,23 @@ export function PreprocessingRun({ batch, events, busy, onRun, onSave, editHref,
       setPhase('results');
     } else setPhase('idle');
     wasRunning.current = running;
-  }, [running, failed, validated]);
+  }, [saving, running, failed, validated]);
 
+  if (phase === 'saving') {
+    const lines = stageLog(events, 'saving', batch.activity?.operation_id);
+    const log = lines.length ? lines : ['Starting to save your data…'];
+    const job = batch.activity?.job;
+    return <section className="prep-stage prep-loader" role="status" aria-label="Saving in progress">
+      <div className="prep-ring" aria-hidden="true" />
+      <h2>Saving your data to the database</h2>
+      <p className="muted">{job?.waiting_for_worker ? 'Waiting for the worker to start.' : 'Saving is one all-or-nothing step: either every record is saved or none is. You can leave this page; it keeps going.'}</p>
+      <ol className="prep-log">{log.map((line, index) => <li key={`${index}-${line}`} className={index === log.length - 1 ? 'active' : 'done'}>
+        {index === log.length - 1 ? <LoaderCircle size={16} className="spin" /> : <Check size={16} />}<span>{line}</span></li>)}</ol>
+    </section>;
+  }
   if (phase === 'running') {
-    const lines = events.filter(event => event.stage === 'preprocessing').slice(-8);
-    const log = lines.length ? lines.map(event => event.message) : ['Starting preprocessing…'];
+    const lines = stageLog(events, 'preprocessing', batch.activity?.operation_id);
+    const log = lines.length ? lines : ['Starting preprocessing…'];
     const job = batch.activity?.job;
     return <section className="prep-stage prep-loader" role="status" aria-label="Preprocessing in progress">
       <div className="prep-ring" aria-hidden="true" />
@@ -167,9 +187,9 @@ function PrepCharts({ batch }: { batch: Batch }) {
   const max = Math.max(1, ...bars.map(bar => bar.value));
   return <aside className="panel prep-charts" aria-label="Preprocessing overview">
     <div className="prep-charts-head"><h2>Rows overview</h2><b>{number(rowsIn)}</b></div>
-    <div className="prep-donut"><svg viewBox="0 0 100 100" role="img" aria-label={`${number(kept)} of ${number(rowsIn)} rows kept`}><circle cx="50" cy="50" r="42" fill="none" stroke="#eef2f7" strokeWidth="12" />{total > 0 && parts.map(part => { const dash = (part.value / total) * length; const el = <circle key={part.name} cx="50" cy="50" r="42" fill="none" stroke={part.color} strokeWidth="12" strokeDasharray={`${dash} ${length - dash}`} strokeDashoffset={-start} transform="rotate(-90 50 50)" />; start += dash; return el; })}</svg><div className="prep-donut-center"><strong>{percent(summary.completeness_after)}</strong><small>completed</small></div></div>
+    <div className="prep-donut"><svg viewBox="0 0 100 100" role="img" aria-label={`${number(kept)} of ${number(rowsIn)} rows kept`}><circle cx="50" cy="50" r="42" fill="none" stroke="#eef2f7" strokeWidth="12" />{total > 0 && parts.map(part => { const dash = (part.value / total) * length; const el = <circle key={part.name} cx="50" cy="50" r="42" fill="none" stroke={part.color} strokeWidth="12" strokeDasharray={`${dash} ${length - dash}`} strokeDashoffset={-start} transform="rotate(-90 50 50)" className="anim-arc" />; start += dash; return el; })}</svg><div className="prep-donut-center"><strong>{percent(summary.completeness_after)}</strong><small>completed</small></div></div>
     <ul className="prep-legend">{parts.map(part => <li key={part.name}><i style={{ background: part.color }} />{part.name}<b>{number(part.value)}</b></li>)}</ul>
-    {bars.length > 0 && <div className="prep-bars"><h3>{counts.length ? 'Saved per table' : 'Rows per file'}</h3>{bars.map(bar => <div className="prep-hbar" key={bar.name}><div className="prep-hbar-label"><span title={bar.name}>{bar.name}</span><small>{number(bar.value)}</small></div><div className="prep-hbar-track"><i style={{ width: `${(bar.value / max) * 100}%` }} /></div></div>)}</div>}
+    {bars.length > 0 && <div className="prep-bars"><h3>{counts.length ? 'Saved per table' : 'Rows per file'}</h3>{bars.map(bar => <div className="prep-hbar" key={bar.name}><div className="prep-hbar-label"><span title={bar.name}>{bar.name}</span><small>{number(bar.value)}</small></div><div className="prep-hbar-track"><i className="anim-grow-x" style={{ width: `${(bar.value / max) * 100}%` }} /></div></div>)}</div>}
   </aside>;
 }
 

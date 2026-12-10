@@ -2,7 +2,7 @@
 
 **A Customer Data Platform (CDP) built exclusively for ecommerce — turn raw customer data into predictive segments and automated multi-channel campaigns.**
 
-![Python](https://img.shields.io/badge/Python-3.11-blue?logo=python)
+![Python](https://img.shields.io/badge/Python-3.13.3-blue?logo=python)
 ![Django](https://img.shields.io/badge/Django-REST_Framework-092E20?logo=django)
 ![PostgreSQL](https://img.shields.io/badge/Database-PostgreSQL-336791?logo=postgresql)
 ![Status](https://img.shields.io/badge/Status-In_Development-yellow)

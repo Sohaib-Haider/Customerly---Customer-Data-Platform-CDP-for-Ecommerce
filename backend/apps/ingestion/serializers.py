@@ -7,10 +7,18 @@ from .limits import MAX_BATCH_FILES
 PROFILES = ["generic", "retail", "transactions", "churn", "events", "messages", "coupons"]
 
 
+def validate_currency_code(value):
+    from .currencies import is_currency
+    if not is_currency(value):
+        raise serializers.ValidationError("Use a valid three-letter ISO 4217 currency code, such as GBP, USD or PKR.")
+    return value
+
+
 class SourceSerializer(StrictSerializer):
     namespace = serializers.RegexField(r"^[a-z][a-z0-9_]{0,39}$")
     name = serializers.CharField(max_length=200)
-    currency = serializers.RegexField(r"^[A-Z]{3}$", allow_null=True, default=None)
+    # Revenue KPIs and CLV need the currency, so every new source declares it.
+    currency = serializers.CharField(max_length=3)
     analytics_profile = serializers.ChoiceField(choices=PROFILES, default="generic")
 
     def validate_namespace(self, value):
@@ -18,10 +26,15 @@ class SourceSerializer(StrictSerializer):
             raise serializers.ValidationError("This namespace is reserved for the existing demo populations.")
         return value
 
-    def validate(self, data):
-        if data["analytics_profile"] in {"retail", "transactions"} and not data["currency"]:
-            raise serializers.ValidationError("Monetary profiles require a verified source currency.")
-        return data
+    def validate_currency(self, value):
+        return validate_currency_code(value)
+
+
+class SourceCurrencySerializer(StrictSerializer):
+    currency = serializers.CharField(max_length=3)
+
+    def validate_currency(self, value):
+        return validate_currency_code(value)
 
 
 class CreateBatchSerializer(StrictSerializer):

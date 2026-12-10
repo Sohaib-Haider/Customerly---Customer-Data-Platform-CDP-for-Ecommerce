@@ -111,7 +111,11 @@ def clv_batch(store_id, customers):
     for customer in customers:
         cutoff = cutoffs.get(customer.id)
         if cutoff is None:
-            results[customer.id] = unavailable('clv', 'data_unavailable', 'CLV requires purchase history with a declared source currency.')
+            if not currencies.get(customer.source_customer_id.split(':', 1)[0]):
+                # Retried automatically once the source declares its currency.
+                results[customer.id] = unavailable('clv', 'unsupported_currency', 'Declare the source currency to predict CLV.')
+            else:
+                results[customer.id] = unavailable('clv', 'data_unavailable', 'CLV requires purchase history.')
             continue
         try:
             fx = conversion(currencies.get(customer.source_customer_id.split(':', 1)[0]), cutoff)

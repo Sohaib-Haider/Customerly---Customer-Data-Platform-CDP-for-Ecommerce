@@ -42,8 +42,10 @@ def _retry_currency_result(row):
     if row.segment_key != 'clv' or row.status == 'predicted':
         return False
     reasons = row.result.get('reasons') or []
+    # 'declared source currency': results saved before missing currencies had their own code.
     return any(reason.get('code') in {'unsupported_currency', 'currency_rate_unavailable'}
-               or 'declared GBP purchase history' in reason.get('message', '') for reason in reasons)
+               or 'declared GBP purchase history' in reason.get('message', '')
+               or 'declared source currency' in reason.get('message', '') for reason in reasons)
 
 
 @logged('jobs.enqueue')

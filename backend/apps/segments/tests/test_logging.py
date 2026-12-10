@@ -55,3 +55,18 @@ def test_clv_currency_mismatch_explains_skip(segment_logs):
     assert predict([], '2026-01-01', currency=None).status == 'unavailable'
     assert 'clv.currency.unavailable' in segment_logs.text
     assert 'clv.inference.started' not in segment_logs.text
+
+
+def test_version_mismatch_names_what_to_install(caplog):
+    import logging
+    import platform
+    import pytest
+    from importlib.metadata import version
+    from ..services.model_loader import check_recorded_versions
+    from ..services.results import SegmentError
+    recorded = {'python': '0.0.1', **{name: version(name) for name in ('numpy', 'pandas', 'scikit-learn', 'joblib')}}
+    with caplog.at_level(logging.ERROR), pytest.raises(SegmentError) as raised:
+        check_recorded_versions(recorded)
+    assert raised.value.code == 'incompatible_environment'
+    assert f'python=need 0.0.1, found {platform.python_version()}' in caplog.text
+    assert 'numpy' not in caplog.text.split('mismatch', 1)[1]
